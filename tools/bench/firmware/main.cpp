@@ -1,0 +1,599 @@
+/**
+ * @file main.cpp
+ * @brief The test program for a network of real boards. All boards run the same one.
+ *
+ * tools/bench/bench.py on a computer talks to it over USB. It tells each board what
+ * to be, and reads the results. The board saves its settings, so it does the same
+ * thing again after a restart, also without a computer.
+ *
+ * Commands, one in each line:
+ *
+ *     id                  print the address and the settings
+ *     set role=node       off, node or root
+ *     set hear=MAC,MAC    use only messages of these boards. Empty: use all
+ *     set wifi=HEX:HEX    name and password of the router. Empty: no router
+ *     set mhz=80          speed of the processor
+ *     restart             the new settings work after a restart
+ *     load 5              the root sends this many commands in each second
+ *     report              print the state now
+ *     history             print the last changes again
+ *     memory              measure the memory of the library. Only with role=off
+ *
+ * Each line of the answer starts with "NT", a word, and then name=value pairs.
+ * This file is not part of the library.
+ */
+#ifndef PIO_UNIT_TESTING
+
+#include <Arduino.h>
+#include <NowTree.h>
+#include <Preferences.h>
+#include <esp_mac.h>
+#include <esp_timer.h>
+
+#include <atomic>
+#include <cstdarg>
+#include <string>
+#include <vector>
+
+#include "nowtree/platform/Esp32Radio.h"
+#include "nowtree/platform/NvsStorage.h"
+
+namespace {
+
+constexpr char kNetworkName[] = "nowtree bench";
+// Not a secret. These boards only talk to each other during a test.
+constexpr char kNetworkPassword[] = "only for this test";
+constexpr uint32_t kReportMs = 10000;
+constexpr uint32_t kStatusMs = 5000;
+constexpr uint32_t kReceiveMs = 20;
+constexpr size_t kMaxNodes = 32;
+constexpr size_t kMaxLine = 400;
+
+/** @brief The status of a node. The root prints it, so nodes need no USB cable. */
+struct BenchStatus {
+  uint32_t number;       ///< Goes up by one for each new status since the start.
+  uint32_t uptimeS;      ///< Seconds since the start. It goes down after a restart.
+  uint32_t freeBytes;    ///< Free memory now.
+  uint32_t lowestBytes;  ///< Lowest free memory since the start.
+};
+
+// ---- Output ----
+
+// Some boards have a USB chip, which is connected to the serial pins. Others use the
+// USB port of the ESP32. The program writes to both, so it does not need to know.
+#if !ARDUINO_USB_CDC_ON_BOOT || !ARDUINO_USB_MODE
+#error "Build this program with the bench- environments of platformio.ini."
+#endif
+HWCDC& usbPort = Serial;
+HardwareSerial& pinPort = Serial0;
+
+SemaphoreHandle_t printMutex = nullptr;
+
+/** @brief Prints one line to both ports. Any task may call it. */
+void print(const char* format, ...) __attribute__((format(printf, 1, 2)));
+
+void print(const char* format, ...) {
+  static char line[kMaxLine];
+  xSemaphoreTake(printMutex, portMAX_DELAY);
+  va_list values;
+  va_start(values, format);
+  const int length = vsnprintf(line, sizeof(line) - 1, format, values);
+  va_end(values);
+  size_t size = length < 0 ? 0 : static_cast<size_t>(length);
+  size = size > sizeof(line) - 2 ? sizeof(line) - 2 : size;
+  line[size++] = '\n';
+  pinPort.write(reinterpret_cast<const uint8_t*>(line), size);
+  usbPort.write(reinterpret_cast<const uint8_t*>(line), size);
+  xSemaphoreGive(printMutex);
+}
+
+/** @brief A MAC address as text, for one print() call. */
+struct MacText {
+  explicit MacText(const nowtree::MacAddress& address) { address.toText(text); }
+  char text[nowtree::kMacTextBytes];
+};
+
+unsigned long number(uint64_t value) {
+  return static_cast<unsigned long>(value);
+}
+
+// ---- Settings ----
+
+struct Settings {
+  String role;
+  String hear;
+  String wifi;
+  uint32_t mhz;
+} settings;
+
+void loadSettings() {
+  Preferences saved;
+  saved.begin("nowtree_bench", false);
+  settings.role = saved.getString("role", "off");
+  settings.hear = saved.getString("hear", "");
+  settings.wifi = saved.getString("wifi", "");
+  settings.mhz = saved.getString("mhz", "160").toInt();
+  saved.end();
+}
+
+bool saveSetting(const String& name, const String& value) {
+  if (name != "role" && name != "hear" && name != "wifi" && name != "mhz") {
+    return false;
+  }
+  Preferences saved;
+  saved.begin("nowtree_bench", false);
+  saved.putString(name.c_str(), value);
+  const bool good = saved.getString(name.c_str(), "?") == value;
+  saved.end();
+  return good;
+}
+
+/** @brief Turns "6869" into "hi". Names and passwords can have any character. */
+std::string fromHex(const String& hex) {
+  std::string text;
+  for (unsigned i = 0; i + 1 < hex.length(); i += 2) {
+    text += static_cast<char>(strtoul(hex.substring(i, i + 2).c_str(), nullptr, 16));
+  }
+  return text;
+}
+
+nowtree::MacAddress ownAddress() {
+  nowtree::MacAddress address = {};
+  esp_read_mac(address.bytes, ESP_MAC_WIFI_STA);
+  return address;
+}
+
+// ---- Forced parent ----
+
+/**
+ * @brief The normal radio, but it drops messages of boards that are not in a list.
+ *
+ * In one room all boards hear each other, so every node would choose the root as its
+ * parent. This radio makes a chain: the last node does not hear the root.
+ */
+class LimitedRadio : public nowtree::IRadio, private nowtree::IRadioListener {
+ public:
+  /** @brief Adds a board to the list. Call it before begin(). */
+  void hear(const nowtree::MacAddress& address) { allowed_.push_back(address); }
+
+  nowtree::Error begin(const nowtree::RadioSettings& radioSettings,
+                       nowtree::IRadioListener& listener) override {
+    listener_ = &listener;
+    const nowtree::Error error = radio_.startWifi();
+    return error == nowtree::Error::Ok ? radio_.begin(radioSettings, *this) : error;
+  }
+  void end() override {
+    radio_.end();
+    radio_.stopWifi();
+  }
+  nowtree::MacAddress address() const override { return radio_.address(); }
+  uint16_t allowedChannels() const override { return radio_.allowedChannels(); }
+  nowtree::Error setChannel(uint8_t channel) override { return radio_.setChannel(channel); }
+  uint8_t channel() const override { return radio_.channel(); }
+  nowtree::Error send(const nowtree::MacAddress& to, const uint8_t* data, size_t size) override {
+    return radio_.send(to, data, size);
+  }
+  nowtree::Error broadcast(const uint8_t* data, size_t size) override {
+    return radio_.broadcast(data, size);
+  }
+
+ private:
+  void onFrame(const nowtree::RadioFrame& frame) override {
+    for (const nowtree::MacAddress& address : allowed_) {
+      if (address == frame.from) {
+        listener_->onFrame(frame);
+        return;
+      }
+    }
+  }
+  void onSendDone(bool delivered) override { listener_->onSendDone(delivered); }
+
+  nowtree::platform::Esp32Radio radio_;
+  std::vector<nowtree::MacAddress> allowed_;
+  nowtree::IRadioListener* listener_ = nullptr;
+};
+
+/** @brief Reads the list of the hear setting into the radio. */
+bool fillRadio(LimitedRadio& radio, const String& list) {
+  for (int start = 0; start < static_cast<int>(list.length());) {
+    int end = list.indexOf(',', start);
+    end = end < 0 ? list.length() : end;
+    nowtree::MacAddress address = {};
+    unsigned part[nowtree::kMacBytes] = {};
+    if (sscanf(list.substring(start, end).c_str(), "%x:%x:%x:%x:%x:%x", &part[0], &part[1],
+               &part[2], &part[3], &part[4], &part[5]) != static_cast<int>(nowtree::kMacBytes)) {
+      return false;
+    }
+    for (size_t i = 0; i < nowtree::kMacBytes; ++i) {
+      address.bytes[i] = static_cast<uint8_t>(part[i]);
+    }
+    radio.hear(address);
+    start = end + 1;
+  }
+  return true;
+}
+
+// ---- Network ----
+
+LimitedRadio limitedRadio;
+nowtree::Node node;
+nowtree::Root root;
+bool isNode = false;
+bool isRoot = false;
+// Result of the start: starting, off, ok or failed. The computer asks for it, because a USB
+// port of the ESP32 can miss the first lines after a restart.
+const char* networkResult = "starting";
+
+uint32_t statusNumber = 0;
+uint32_t commandsGot = 0;
+uint32_t commandsRepeated = 0;
+uint32_t lastCommand = 0;
+
+uint32_t loadPerSecond = 0;
+uint32_t commandNumber = 0;
+size_t nextTarget = 0;
+uint32_t commandsRefused = 0;
+// The result functions run in a task of the library.
+std::atomic<uint32_t> commandsSent(0);
+std::atomic<uint32_t> commandsConfirmed(0);
+std::atomic<uint32_t> commandsFailed(0);
+
+void printEvent(const nowtree::DiagnosticEvent& event, bool old) {
+  print("NT event old=%d at=%lu type=%u reason=%u board=%s from=%u to=%u text=%s:%s", old ? 1 : 0,
+        number(event.timeMs), static_cast<unsigned>(event.type),
+        static_cast<unsigned>(event.reason), MacText(event.node).text, event.oldChannel,
+        event.newChannel, nowtree::toString(event.type), nowtree::toString(event.reason));
+}
+
+void printHistory() {
+  static nowtree::DiagnosticEvent events[nowtree::kHistorySize];
+  const size_t count = isRoot ? root.history(events, nowtree::kHistorySize)
+                              : node.history(events, nowtree::kHistorySize);
+  for (size_t i = 0; i < count; ++i) {
+    printEvent(events[i], true);
+  }
+  print("NT done command=history");
+}
+
+template <typename Config>
+bool fillConfig(Config& config) {
+  config.network.name = kNetworkName;
+  config.network.password = kNetworkPassword;
+  if (settings.hear.length() == 0) {
+    return true;
+  }
+  config.platform.radio = &limitedRadio;
+  return fillRadio(limitedRadio, settings.hear);
+}
+
+void startNetwork() {
+  nowtree::Error error = nowtree::Error::Ok;
+  const auto onDiagnostic = [](const nowtree::DiagnosticEvent& event) { printEvent(event, false); };
+  if (settings.role == "node") {
+    nowtree::NodeConfig config;
+    node.onDiagnostic(onDiagnostic);
+    error = fillConfig(config) ? node.begin(config) : nowtree::Error::InvalidConfig;
+    isNode = error == nowtree::Error::Ok;
+  } else if (settings.role == "root") {
+    nowtree::RootConfig config;
+    const int colon = settings.wifi.indexOf(':');
+    // The library allows no router together with another radio class.
+    if (colon > 0 && settings.hear.length() == 0) {
+      config.wifi.ssid = fromHex(settings.wifi.substring(0, colon));
+      config.wifi.password = fromHex(settings.wifi.substring(colon + 1));
+    }
+    root.onDiagnostic(onDiagnostic);
+    error = fillConfig(config) ? root.begin(config) : nowtree::Error::InvalidConfig;
+    isRoot = error == nowtree::Error::Ok;
+  } else {
+    networkResult = "off";
+    return;
+  }
+  networkResult = error == nowtree::Error::Ok ? "ok" : "failed";
+  print("NT begin ok=%d after=%lu text=%s", error == nowtree::Error::Ok ? 1 : 0, number(millis()),
+        nowtree::toString(error));
+}
+
+void setNextStatus() {
+  BenchStatus status;
+  status.number = ++statusNumber;
+  status.uptimeS = static_cast<uint32_t>(esp_timer_get_time() / 1000000);
+  status.freeBytes = ESP.getFreeHeap();
+  status.lowestBytes = ESP.getMinFreeHeap();
+  node.setStatus(&status, sizeof(status));
+}
+
+/** @brief Sends one command to the next node that is online. */
+void sendCommand() {
+  static nowtree::TopologyEntry nodes[kMaxNodes];
+  size_t count = root.topology(nodes, kMaxNodes);
+  count = count < kMaxNodes ? count : kMaxNodes;
+  for (size_t i = 0; i < count; ++i) {
+    const nowtree::TopologyEntry& target = nodes[(nextTarget + i) % count];
+    if (!target.online) {
+      continue;
+    }
+    nextTarget = (nextTarget + i + 1) % count;
+    const uint32_t id = ++commandNumber;
+    const nowtree::Error error =
+        root.send(target.id, &id, sizeof(id), [](nowtree::Delivery result) {
+          ++(result == nowtree::Delivery::Acknowledged ? commandsConfirmed : commandsFailed);
+        });
+    if (error == nowtree::Error::Ok) {
+      ++commandsSent;
+    } else {
+      ++commandsRefused;
+    }
+    return;
+  }
+}
+
+void readNetwork() {
+  if (isRoot) {
+    static nowtree::StatusEvent event;
+    while (root.receive(event, kReceiveMs)) {
+      BenchStatus status = {};
+      if (event.size == sizeof(status)) {
+        memcpy(&status, event.data, sizeof(status));
+        print("NT status from=%s number=%lu uptime=%lu free=%lu lowest=%lu",
+              MacText(event.from).text, number(status.number), number(status.uptimeS),
+              number(status.freeBytes), number(status.lowestBytes));
+      }
+    }
+  } else if (isNode) {
+    static nowtree::Command command;
+    while (node.receive(command, kReceiveMs)) {
+      uint32_t id = 0;
+      if (command.size == sizeof(id)) {
+        memcpy(&id, command.data, sizeof(id));
+        ++commandsGot;
+        commandsRepeated += id == lastCommand ? 1 : 0;
+        lastCommand = id;
+      }
+    }
+  } else {
+    delay(kReceiveMs);
+  }
+}
+
+// ---- Reports ----
+
+/** @brief Prints how long each task worked since the last call. */
+void printProcessorTime(uint32_t frames) {
+#if CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS && CONFIG_FREERTOS_USE_TRACE_FACILITY
+  static TaskStatus_t tasks[40];
+  static uint32_t before[3] = {};
+  static uint32_t framesBefore = 0;
+  static int64_t timeBefore = 0;
+  const char* const names[3] = {"nowtree", "nowtree-user", "wifi"};
+  uint32_t used[3] = {};
+  uint32_t stack[3] = {};
+  const UBaseType_t count = uxTaskGetSystemState(tasks, 40, nullptr);
+  const int64_t now = esp_timer_get_time();
+  for (UBaseType_t i = 0; i < count; ++i) {
+    for (int k = 0; k < 3; ++k) {
+      if (strcmp(tasks[i].pcTaskName, names[k]) == 0) {
+        used[k] = static_cast<uint32_t>(tasks[i].ulRunTimeCounter);
+        stack[k] = tasks[i].usStackHighWaterMark;
+      }
+    }
+  }
+  if (timeBefore != 0) {
+    print("NT cpu mhz=%lu period=%lu frames=%lu network=%lu user=%lu wifi=%lu",
+          number(settings.mhz), number(now - timeBefore), number(frames - framesBefore),
+          number(used[0] - before[0]), number(used[1] - before[1]), number(used[2] - before[2]));
+    print("NT stack network=%lu user=%lu", number(stack[0]), number(stack[1]));
+  }
+  memcpy(before, used, sizeof(before));
+  framesBefore = frames;
+  timeBefore = now;
+#else
+  // Arduino core 2 does not measure the time of tasks.
+  static_cast<void>(frames);
+#endif
+}
+
+void printReport() {
+  nowtree::Stats stats;
+  const char* state = "Off";
+  nowtree::MacAddress parent = {};
+  uint8_t distance = 0;
+  uint8_t channel = 0;
+  bool good = false;
+  if (isNode) {
+    stats = node.stats();
+    state = nowtree::toString(node.state());
+    good = node.state() == nowtree::NodeState::Connected;
+    parent = node.parent();
+    distance = node.distance();
+    channel = node.channel();
+  } else if (isRoot) {
+    stats = root.stats();
+    state = nowtree::toString(root.state());
+    good = root.state() == nowtree::RootState::Running;
+    parent = root.parent();
+    distance = root.distance();
+    channel = root.channel();
+  }
+  print(
+      "NT state role=%s uptime=%lu good=%d parent=%s distance=%u channel=%u free=%lu lowest=%lu "
+      "text=%s",
+      settings.role.c_str(), number(esp_timer_get_time() / 1000000), good ? 1 : 0,
+      MacText(parent).text, distance, channel, number(ESP.getFreeHeap()),
+      number(ESP.getMinFreeHeap()), state);
+  print("NT frames sent=%lu failed=%lu received=%lu rejected=%lu dropped=%lu",
+        number(stats.sentFrames), number(stats.failedFrames), number(stats.receivedFrames),
+        number(stats.rejectedFrames), number(stats.droppedEvents));
+  if (isRoot) {
+    print("NT commands sent=%lu confirmed=%lu failed=%lu refused=%lu", number(commandsSent),
+          number(commandsConfirmed), number(commandsFailed), number(commandsRefused));
+  } else if (isNode) {
+    print("NT commands got=%lu repeated=%lu", number(commandsGot), number(commandsRepeated));
+  }
+  printProcessorTime(stats.sentFrames + stats.receivedFrames);
+}
+
+// ---- Memory ----
+
+/** @brief Prints how much memory one object takes while it runs. */
+template <typename Device, typename Config>
+void measure(const char* what, unsigned nodes, const Config& config) {
+  const uint32_t before = ESP.getFreeHeap();
+  uint32_t during = 0;
+  nowtree::Error error;
+  {
+    Device device;
+    error = device.begin(config);
+    delay(500);
+    during = ESP.getFreeHeap();
+    device.end();
+  }
+  delay(200);
+  print("NT memory what=%s nodes=%u ok=%d used=%ld left=%lu largest=%lu after=%ld", what, nodes,
+        error == nowtree::Error::Ok ? 1 : 0, static_cast<long>(before) - static_cast<long>(during),
+        number(during), number(ESP.getMaxAllocHeap()),
+        static_cast<long>(before) - static_cast<long>(ESP.getFreeHeap()));
+}
+
+void measureMemory() {
+  if (isNode || isRoot) {
+    print("NT error text=Set role=off and restart before this test.");
+    return;
+  }
+  // Other names in the flash memory, so that the saved counter does not change.
+  nowtree::platform::NvsStorage storage("nowtree_test");
+  nowtree::NodeConfig nodeConfig;
+  nodeConfig.network.name = kNetworkName;
+  nodeConfig.network.password = kNetworkPassword;
+  nodeConfig.platform.storage = &storage;
+  nowtree::RootConfig rootConfig;
+  rootConfig.network = nodeConfig.network;
+  rootConfig.platform.storage = &storage;
+  {
+    // ESP-IDF keeps some memory after the first start. Do not count it.
+    nowtree::Node first;
+    first.begin(nodeConfig);
+    delay(200);
+  }
+  delay(200);
+  const uint32_t before = ESP.getFreeHeap();
+  {
+    nowtree::platform::Esp32Radio radio;
+    const nowtree::Error error = radio.startWifi();
+    delay(200);
+    const uint32_t during = ESP.getFreeHeap();
+    print("NT memory what=wifi nodes=0 ok=%d used=%ld left=%lu largest=%lu after=0",
+          error == nowtree::Error::Ok ? 1 : 0,
+          static_cast<long>(before) - static_cast<long>(during), number(during),
+          number(ESP.getMaxAllocHeap()));
+  }
+  delay(200);
+  measure<nowtree::Node>("node", 0, nodeConfig);
+  for (const uint16_t nodes : {20, 100, 320}) {
+    rootConfig.maxNodes = nodes;
+    measure<nowtree::Root>("root", nodes, rootConfig);
+  }
+  print("NT done command=memory");
+}
+
+// ---- Commands of the computer ----
+
+void printId() {
+  print(
+      "NT id mac=%s chip=%s arduino=%d.%d.%d idf=%s library=%s role=%s network=%s "
+      "mhz=%lu hear=%s router=%d reset=%d uptime=%lu",
+      MacText(ownAddress()).text, ESP.getChipModel(), ESP_ARDUINO_VERSION_MAJOR,
+      ESP_ARDUINO_VERSION_MINOR, ESP_ARDUINO_VERSION_PATCH, ESP.getSdkVersion(), NOWTREE_VERSION,
+      settings.role.c_str(), networkResult, number(settings.mhz),
+      settings.hear.length() > 0 ? settings.hear.c_str() : "all", settings.wifi.length() > 0,
+      static_cast<int>(esp_reset_reason()), number(esp_timer_get_time() / 1000000));
+}
+
+void handleLine(const String& line) {
+  if (line == "id") {
+    printId();
+  } else if (line.startsWith("set ")) {
+    const int equal = line.indexOf('=');
+    const String name = line.substring(4, equal < 0 ? line.length() : equal);
+    const bool good = equal > 0 && saveSetting(name, line.substring(equal + 1));
+    // The value is not printed, because it can be a password.
+    print("NT saved name=%s ok=%d", name.c_str(), good ? 1 : 0);
+  } else if (line == "restart") {
+    print("NT done command=restart");
+    pinPort.flush();
+    delay(100);
+    ESP.restart();
+  } else if (line.startsWith("load ")) {
+    loadPerSecond = line.substring(5).toInt();
+    print("NT done command=load");
+  } else if (line == "report") {
+    printReport();
+    print("NT done command=report");
+  } else if (line == "history") {
+    printHistory();
+  } else if (line == "memory") {
+    measureMemory();
+  } else if (line.length() > 0) {
+    print("NT error text=Unknown command.");
+  }
+}
+
+/** @brief Collects the characters of one port, and runs each full line. */
+void readPort(Stream& port, String& line) {
+  while (port.available() > 0) {
+    const char letter = static_cast<char>(port.read());
+    if (letter == '\n' || letter == '\r') {
+      const String full = line;
+      line = "";
+      handleLine(full);
+    } else if (line.length() < kMaxLine) {
+      line += letter;
+    }
+  }
+}
+
+}  // namespace
+
+void setup() {
+  printMutex = xSemaphoreCreateMutex();
+  pinPort.setRxBufferSize(1024);
+  pinPort.begin(115200);
+  usbPort.setRxBufferSize(1024);
+  usbPort.setTxBufferSize(2048);
+  usbPort.begin();
+  // Without a computer on this port, a line must not stop the program for long.
+  usbPort.setTxTimeoutMs(10);
+  loadSettings();
+  setCpuFrequencyMhz(settings.mhz);
+  settings.mhz = getCpuFrequencyMhz();
+  delay(500);
+  print("NT boot reset=%d", static_cast<int>(esp_reset_reason()));
+  printId();
+  startNetwork();
+}
+
+void loop() {
+  static String pinLine;
+  static String usbLine;
+  static uint32_t lastReport = 0;
+  static uint32_t lastStatus = 0;
+  static uint32_t lastCommandMs = 0;
+  readPort(pinPort, pinLine);
+  readPort(usbPort, usbLine);
+  readNetwork();
+  const uint32_t now = millis();
+  if (isNode && (statusNumber == 0 || now - lastStatus >= kStatusMs)) {
+    lastStatus = now;
+    setNextStatus();
+  }
+  if (isRoot && loadPerSecond > 0 && now - lastCommandMs >= 1000 / loadPerSecond) {
+    lastCommandMs = now;
+    sendCommand();
+  }
+  if ((isNode || isRoot) && now - lastReport >= kReportMs) {
+    lastReport = now;
+    printReport();
+  }
+}
+
+#endif

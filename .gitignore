@@ -8,3 +8,6 @@ __pycache__/
 
 # Secrets
 secrets.h
+
+# Logs of the tests with real boards
+bench-logs/
