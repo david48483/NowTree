@@ -122,6 +122,7 @@ void MeshCore::handleSendDone(bool delivered) {
   if (!delivered) {
     ++stats_.failedFrames;
   }
+  neighbors_.sent(inFlightTo_, delivered);
   const bool isParent = inFlightTo_ == tree_.parent();
   switch (kind) {
     case InFlight::ToParent:

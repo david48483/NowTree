@@ -50,6 +50,7 @@ struct Neighbor {
   uint8_t childCount;  ///< Number of its children.
   bool onBattery;      ///< True if it runs on battery.
   bool largeMessages;  ///< True if its whole path to the root accepts large messages.
+  uint16_t failCost;   ///< Cost of failed messages to it, in hundredths. See sent().
 };
 
 /**
@@ -98,6 +99,18 @@ class NeighborTable {
    * @param now   The time.
    */
   void hearChild(const MacAddress& id, int8_t rssi, uint64_t now);
+
+  /**
+   * @brief Remembers if a message to a neighbor arrived.
+   *
+   * The signal of a neighbor tells how well this board hears it. The other
+   * direction can be much worse, and only failed messages show that. They stay in
+   * the memory after this board chose another parent, and fade slowly.
+   *
+   * @param id         The neighbor. An unknown one is ignored.
+   * @param delivered  True if the neighbor confirmed the message.
+   */
+  void sent(const MacAddress& id, bool delivered);
 
   /**
    * @brief Finds a neighbor.

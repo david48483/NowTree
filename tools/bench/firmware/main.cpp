@@ -9,14 +9,16 @@
  * Commands, one in each line:
  *
  *     id                  print the address and the settings
- *     set role=node       off, node or root
+ *     set role=node       off, node, root or router
  *     set hear=MAC,MAC    use only messages of these boards. Empty: use all
  *     set wifi=HEX:HEX    name and password of the router. Empty: no router
  *     set mhz=80          speed of the processor
  *     restart             the new settings work after a restart
  *     load 5              the root sends this many commands in each second
- *     report              print the state now
+ *     report              print the state now, and the links since the last report
  *     history             print the last changes again
+ *     channel 11 5        role router: go off for 5 seconds and come back on channel 11.
+ *                         With 0 seconds, the change is without a break
  *     memory              measure the memory of the library. Only with role=off
  *
  * Each line of the answer starts with "NT", a word, and then name=value pairs.
@@ -27,11 +29,14 @@
 #include <Arduino.h>
 #include <NowTree.h>
 #include <Preferences.h>
+#include <WiFi.h>
 #include <esp_mac.h>
 #include <esp_timer.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdarg>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -152,18 +157,43 @@ nowtree::MacAddress ownAddress() {
   return address;
 }
 
-// ---- Forced parent ----
+// ---- Radio of the test ----
+
+/** @brief What this board measured on the way to one other board, since the last report. */
+struct Link {
+  nowtree::MacAddress other;  ///< The other board.
+  uint32_t heard;             ///< Frames that arrived from it.
+  int32_t rssiSum;            ///< Sum of their signals, for the average.
+  int8_t weakest;             ///< The weakest of these signals.
+  uint32_t sent;              ///< Frames only for it. ESP-NOW confirms these.
+  uint32_t failed;            ///< Those that it did not confirm, after all tries of ESP-NOW.
+  uint32_t sendUs;            ///< Time until ESP-NOW knew the result.
+  uint32_t oneTryUs;          ///< The same time, if one try is always enough.
+};
 
 /**
- * @brief The normal radio, but it drops messages of boards that are not in a list.
+ * @brief The normal radio, but it measures each link, and can drop messages.
+ *
+ * ESP-NOW tries again by itself, and does not tell how often. A send with more tries
+ * takes longer, so the time shows it.
  *
  * In one room all boards hear each other, so every node would choose the root as its
- * parent. This radio makes a chain: the last node does not hear the root.
+ * parent. With a list of boards, this radio drops the messages of all others. This makes
+ * a chain: the last node does not hear the root.
  */
-class LimitedRadio : public nowtree::IRadio, private nowtree::IRadioListener {
+class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
  public:
-  /** @brief Adds a board to the list. Call it before begin(). */
+  /** @brief Adds a board to the list. Call it before begin(). An empty list means all. */
   void hear(const nowtree::MacAddress& address) { allowed_.push_back(address); }
+
+  /** @brief Copies the links, and starts to measure again. Returns their number. */
+  size_t takeLinks(Link (&links)[kMaxNodes]) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    const size_t count = linkCount_;
+    std::copy(links_, links_ + count, links);
+    linkCount_ = 0;
+    return count;
+  }
 
   nowtree::Error begin(const nowtree::RadioSettings& radioSettings,
                        nowtree::IRadioListener& listener) override {
@@ -180,30 +210,90 @@ class LimitedRadio : public nowtree::IRadio, private nowtree::IRadioListener {
   nowtree::Error setChannel(uint8_t channel) override { return radio_.setChannel(channel); }
   uint8_t channel() const override { return radio_.channel(); }
   nowtree::Error send(const nowtree::MacAddress& to, const uint8_t* data, size_t size) override {
+    // Before the send, because the result can come before send() returns.
+    startSend(to, size);
     return radio_.send(to, data, size);
   }
   nowtree::Error broadcast(const uint8_t* data, size_t size) override {
+    startSend(nowtree::MacAddress(), size);
     return radio_.broadcast(data, size);
   }
 
  private:
-  void onFrame(const nowtree::RadioFrame& frame) override {
-    for (const nowtree::MacAddress& address : allowed_) {
-      if (address == frame.from) {
-        listener_->onFrame(frame);
-        return;
+  /** @brief Finds the link to a board, or adds it. Returns null if the table is full. */
+  Link* link(const nowtree::MacAddress& other) {
+    for (size_t i = 0; i < linkCount_; ++i) {
+      if (links_[i].other == other) {
+        return &links_[i];
       }
     }
+    if (linkCount_ == kMaxNodes) {
+      return nullptr;
+    }
+    links_[linkCount_] = Link();
+    links_[linkCount_].other = other;
+    return &links_[linkCount_++];
   }
-  void onSendDone(bool delivered) override { listener_->onSendDone(delivered); }
+
+  void startSend(const nowtree::MacAddress& to, size_t size) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    sendTo_ = to;
+    sendBytes_ = size;
+    sendStartUs_ = esp_timer_get_time();
+  }
+
+  bool isAllowed(const nowtree::MacAddress& from) const {
+    return allowed_.empty() || std::find(allowed_.begin(), allowed_.end(), from) != allowed_.end();
+  }
+
+  void onFrame(const nowtree::RadioFrame& frame) override {
+    if (!isAllowed(frame.from)) {
+      return;
+    }
+    {
+      const std::lock_guard<std::mutex> lock(mutex_);
+      Link* const from = link(frame.from);
+      if (from != nullptr) {
+        from->weakest = from->heard == 0 ? frame.rssi : std::min(from->weakest, frame.rssi);
+        ++from->heard;
+        from->rssiSum += frame.rssi;
+      }
+    }
+    listener_->onFrame(frame);
+  }
+
+  void onSendDone(bool delivered) override {
+    {
+      const std::lock_guard<std::mutex> lock(mutex_);
+      Link* const to = sendTo_.isZero() ? nullptr : link(sendTo_);
+      if (to != nullptr) {
+        ++to->sent;
+        to->failed += delivered ? 0 : 1;
+        to->sendUs += static_cast<uint32_t>(esp_timer_get_time() - sendStartUs_);
+        to->oneTryUs += kEmptyFrameUs + static_cast<uint32_t>(sendBytes_) * kByteUs;
+      }
+    }
+    listener_->onSendDone(delivered);
+  }
+
+  // ESP-NOW sends 1 Mbit/s. A frame has 43 bytes more than the data. The rest is the start
+  // of the frame (192 us), the wait before it (about 360 us) and the answer (314 us).
+  static constexpr uint32_t kByteUs = 8;
+  static constexpr uint32_t kEmptyFrameUs = 43 * kByteUs + 192 + 360 + 314;
 
   nowtree::platform::Esp32Radio radio_;
   std::vector<nowtree::MacAddress> allowed_;
   nowtree::IRadioListener* listener_ = nullptr;
+  std::mutex mutex_;  // For all below. The radio calls from another task.
+  Link links_[kMaxNodes] = {};
+  size_t linkCount_ = 0;
+  nowtree::MacAddress sendTo_ = {};
+  size_t sendBytes_ = 0;
+  int64_t sendStartUs_ = 0;
 };
 
 /** @brief Reads the list of the hear setting into the radio. */
-bool fillRadio(LimitedRadio& radio, const String& list) {
+bool fillRadio(BenchRadio& radio, const String& list) {
   for (int start = 0; start < static_cast<int>(list.length());) {
     int end = list.indexOf(',', start);
     end = end < 0 ? list.length() : end;
@@ -222,9 +312,38 @@ bool fillRadio(LimitedRadio& radio, const String& list) {
   return true;
 }
 
+// ---- Router ----
+
+/**
+ * @brief Makes this board a Wi-Fi router without internet. The root connects to it.
+ *
+ * So a test can change the channel of the router by itself.
+ */
+bool startRouter(uint8_t channel) {
+  const int colon = settings.wifi.indexOf(':');
+  if (colon <= 0) {
+    return false;
+  }
+  const std::string name = fromHex(settings.wifi.substring(0, colon));
+  const std::string password = fromHex(settings.wifi.substring(colon + 1));
+  WiFi.persistent(false);
+  return WiFi.softAP(name.c_str(), password.c_str(), channel);
+}
+
+/** @brief Moves the router to another channel. */
+void moveRouter(uint8_t channel, uint32_t pauseS) {
+  if (pauseS > 0) {
+    WiFi.softAPdisconnect(true);
+    delay(pauseS * 1000);
+  }
+  const bool good = startRouter(channel);
+  const int now = static_cast<int>(WiFi.channel());
+  print("NT router ok=%d channel=%d", good && now == channel ? 1 : 0, now);
+}
+
 // ---- Network ----
 
-LimitedRadio limitedRadio;
+BenchRadio benchRadio;
 nowtree::Node node;
 nowtree::Root root;
 bool isNode = false;
@@ -268,11 +387,8 @@ template <typename Config>
 bool fillConfig(Config& config) {
   config.network.name = kNetworkName;
   config.network.password = kNetworkPassword;
-  if (settings.hear.length() == 0) {
-    return true;
-  }
-  config.platform.radio = &limitedRadio;
-  return fillRadio(limitedRadio, settings.hear);
+  config.platform.radio = &benchRadio;
+  return fillRadio(benchRadio, settings.hear);
 }
 
 void startNetwork() {
@@ -285,15 +401,21 @@ void startNetwork() {
     isNode = error == nowtree::Error::Ok;
   } else if (settings.role == "root") {
     nowtree::RootConfig config;
+    const bool good = fillConfig(config);
     const int colon = settings.wifi.indexOf(':');
-    // The library allows no router together with another radio class.
+    // The library allows no router together with another radio class. So with a router,
+    // the root does not measure its links.
     if (colon > 0 && settings.hear.length() == 0) {
+      config.platform.radio = nullptr;
       config.wifi.ssid = fromHex(settings.wifi.substring(0, colon));
       config.wifi.password = fromHex(settings.wifi.substring(colon + 1));
     }
     root.onDiagnostic(onDiagnostic);
-    error = fillConfig(config) ? root.begin(config) : nowtree::Error::InvalidConfig;
+    error = good ? root.begin(config) : nowtree::Error::InvalidConfig;
     isRoot = error == nowtree::Error::Ok;
+  } else if (settings.role == "router") {
+    networkResult = startRouter(1) ? "ok" : "failed";
+    return;
   } else {
     networkResult = "off";
     return;
@@ -402,6 +524,31 @@ void printProcessorTime(uint32_t frames) {
 #endif
 }
 
+/** @brief Prints the parent of each node. The root knows it also without a USB cable. */
+void printRoutes() {
+  static nowtree::TopologyEntry nodes[kMaxNodes];
+  const size_t count = std::min(root.topology(nodes, kMaxNodes), kMaxNodes);
+  for (size_t i = 0; i < count; ++i) {
+    print("NT route node=%s parent=%s distance=%u online=%d age=%lu", MacText(nodes[i].id).text,
+          MacText(nodes[i].parent).text, nodes[i].distance, nodes[i].online ? 1 : 0,
+          number(nodes[i].statusAgeMs));
+  }
+}
+
+/** @brief Prints what the radio measured since the last call. */
+void printLinks() {
+  static Link links[kMaxNodes];
+  const size_t count = benchRadio.takeLinks(links);
+  for (size_t i = 0; i < count; ++i) {
+    const Link& link = links[i];
+    print("NT link other=%s heard=%lu rssi=%ld weakest=%d sent=%lu failed=%lu time=%lu one=%lu",
+          MacText(link.other).text, number(link.heard),
+          link.heard == 0 ? 0L : static_cast<long>(link.rssiSum) / static_cast<long>(link.heard),
+          link.weakest, number(link.sent), number(link.failed), number(link.sendUs),
+          number(link.oneTryUs));
+  }
+}
+
 void printReport() {
   nowtree::Stats stats;
   const char* state = "Off";
@@ -439,6 +586,10 @@ void printReport() {
   } else if (isNode) {
     print("NT commands got=%lu repeated=%lu", number(commandsGot), number(commandsRepeated));
   }
+  if (isRoot) {
+    printRoutes();
+  }
+  printLinks();
   printProcessorTime(stats.sentFrames + stats.receivedFrames);
 }
 
@@ -538,6 +689,11 @@ void handleLine(const String& line) {
   } else if (line == "report") {
     printReport();
     print("NT done command=report");
+  } else if (line.startsWith("channel ") && settings.role == "router") {
+    unsigned channel = 0;
+    unsigned pauseS = 0;
+    sscanf(line.c_str(), "channel %u %u", &channel, &pauseS);
+    moveRouter(static_cast<uint8_t>(channel), pauseS);
   } else if (line == "history") {
     printHistory();
   } else if (line == "memory") {

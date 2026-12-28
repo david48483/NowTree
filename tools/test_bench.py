@@ -69,7 +69,10 @@ class FakePort:
         self.repeats_commands = False
         self.leaks = 0
         self.busy = 1
+        self.poor = False
         self.sent = self.load = self.got = 0
+        self.numbers = {}
+        self.follows = True
         self.opens = True
         air.boards.append(self)
         self.boot(1)
@@ -107,9 +110,17 @@ class FakePort:
                  f"channel={self.air.channel} free={free} lowest={free - 500} text=A state")
         if self.role == "root":
             self.put(f"NT commands sent={self.sent} confirmed={self.sent} failed=0 refused=0")
+            for board, (above, hops) in tree.items():
+                if board is not self:
+                    self.put(f"NT route node={board.mac} parent={above.mac} distance={hops} "
+                             "online=1 age=0")
         else:
             repeated = self.air.boards[0].sent if self.repeats_commands else 0
             self.put(f"NT commands got={self.got} repeated={repeated}")
+        for board in self.air.boards:
+            if board is not self:
+                self.put(f"NT link other={board.mac} heard=10 rssi=-60 weakest=-70 sent=10 "
+                         f"failed=0 time={30000 if board.poor else 11000} one=10000")
         period = int((self.clock.now() - self.reported) * 1e6)
         self.put(f"NT cpu mhz=80 period={period} frames=100 network={period * self.busy // 100} "
                  f"user=0 wifi=5")
@@ -123,7 +134,8 @@ class FakePort:
             self.sent += self.load * tool.ROUND_S
             for board in self.air.tree():
                 if board is not self and not board.loses_statuses:
-                    self.put(f"NT status from={board.mac} number=1 uptime={board.uptime()} "
+                    self.numbers[board] = self.numbers.get(board, 0) + 1
+                    self.put(f"NT status from={board.mac} number={self.numbers[board]} uptime={board.uptime()} "
                              "free=1000 lowest=900")
 
     # -- The functions of SerialPort --
@@ -157,6 +169,13 @@ class FakePort:
                 self.boot(3)
             elif word == "load":
                 self.load = int(rest)
+            elif word == "channel":
+                root = next(b for b in self.air.boards if b.role == "root")
+                if root.follows:
+                    old, self.air.channel = self.air.channel, int(rest.split()[0])
+                    root.put(f"NT event old=0 at=1 type=0 reason=1 board=0 from={old} "
+                             f"to={self.air.channel} text=Moved")
+                self.put(f"NT router ok=1 channel={rest.split()[0]}")
             elif word == "report":
                 self.report()
                 self.put("NT done command=report")
@@ -269,6 +288,33 @@ class Tests(unittest.TestCase):
                 port.boot(1)
         self.assertFalse(self.run_tool("router", change=change))
 
+    def test_channels_follows_a_board_that_is_the_router(self):
+        self.air.channel = 1
+        self.assertTrue(self.run_tool("channels"), self.text())
+        self.assertEqual(9, self.text().count("the root followed"))
+        self.assertIn("1 after 20 s without a signal", self.text().replace(",", ""))
+        self.assertEqual({""}, {board.settings["wifi"] for board in self.air.boards})
+
+    def test_channels_fails_if_the_root_stays(self):
+        self.air.channel = 1
+
+        def change(ports):
+            ports[0].follows = False
+        self.assertFalse(self.run_tool("channels", change=change))
+        self.assertIn("the root did not follow", self.text())
+
+    def test_channels_keeps_the_router_of_the_user(self):
+        def change(ports):
+            ports[0].settings["wifi"] = "61:62"
+            ports[0].boot(1)
+        with self.assertRaises(tool.BenchError):
+            self.run_tool("channels", change=change)
+        self.assertEqual("61:62", self.air.boards[0].settings["wifi"])
+
+    def test_a_long_run_with_load(self):
+        self.assertTrue(self.run_tool("run", "--hours", "1", "--load", "20"), self.text())
+        self.assertRegex(self.text(), r"Commands: \d+ sent")
+
     def test_cpu(self):
         self.assertTrue(self.run_tool("cpu"), self.text())
         self.assertIn("middle node library 1.00%", self.text())
@@ -289,6 +335,18 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.run_tool("run", "--hours", "2"), self.text())
         folder = next(tool.LOGS.glob("*-run"))
         self.assertIn("2.0", (folder / "report.txt").read_text(encoding="utf-8"))
+
+    def test_a_long_run_shows_the_links(self):
+        def change(ports):
+            ports[1].poor = True
+        self.assertTrue(self.run_tool("run", "--hours", "2", change=change), self.text())
+        self.assertIn("100% of the time: parent AA:00:00:00:00:00, 1 hops, signal -60 dBm, "
+                      "weakest -70 dBm", self.text())
+        self.assertIn("3.0 times as long as one try. POOR LINK", self.text())
+        self.assertEqual(1, self.text().count("POOR LINK"))
+
+    def test_a_parent_without_a_cable(self):
+        self.assertIn("no USB cable", tool.describe_link(None))
 
     def test_a_long_run_finds_a_crash(self):
         def crash(text, ports):

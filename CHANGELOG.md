@@ -13,6 +13,7 @@ No real board has run the library yet.
 ### Added
 
 - Network core: a tree that repairs itself, a temporary leader when the root is missing, statuses, commands to one node or to groups, and channel moves. It is tested in a simulator, with up to 320 nodes.
+- A node remembers failed messages to a neighbor. So it does not go back again and again to a parent that it hears well, but that does not hear it well.
 - Encryption of all messages, and protection against repeated messages.
 - A node that restarts runs commands only after the root answered its new random number. So a recorded command does not work.
 - A node whose flash memory was erased gets its last message number from a neighbor, and joins again without help.
