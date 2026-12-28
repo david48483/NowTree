@@ -45,8 +45,8 @@ class ReferenceTest(unittest.TestCase):
         self.assertEqual(airtime.status_bytes(16), 55)
         self.assertEqual(airtime.beacon_bytes(20), 48)
         self.assertEqual(airtime.beacon_bytes(320), 85)
-        self.assertEqual(airtime.JOIN_BYTES, 45)
-        self.assertEqual(airtime.assign_bytes(3), 55)
+        self.assertEqual(airtime.JOIN_BYTES, 53)
+        self.assertEqual(airtime.assign_bytes(3), 61)
         self.assertEqual(airtime.cmd_bytes(3), 68)
         self.assertEqual(airtime.CMD_ACK_BYTES, 33)
         self.assertEqual(airtime.GROUP_CMD_BYTES, 49)
@@ -84,9 +84,9 @@ class ReferenceTest(unittest.TestCase):
             ("command", lambda n: airtime.command_ms(3), "10 10 10 10 10 10"),
             ("group command", airtime.group_command_ms, "5 9 22 44 86 138"),
             ("channel move", airtime.channel_move_ms, "34 69 172 343 686 1098"),
-            ("joins", lambda n: airtime.all_joins_ms(n, 3), "47 94 236 471 942 1507"),
+            ("joins", lambda n: airtime.all_joins_ms(n, 3), "49 98 245 490 980 1569"),
             ("assigns", lambda n: airtime.all_assigns_ms(n, 3),
-             "50 99 248 495 990 1584"),
+             "51 102 255 509 1019 1630"),
         )
         for name, function, expected in rows:
             self.check_row(function, expected, name)

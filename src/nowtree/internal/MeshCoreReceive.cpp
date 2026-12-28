@@ -37,6 +37,10 @@ constexpr uint64_t kVisitMs = 500;
 /// Time between two messages to our leader about the same visitor.
 constexpr uint64_t kTellLeaderMs = 5000;
 
+/// A working node never sends a number this far below its highest one. Late
+/// copies are only a few numbers old.
+constexpr uint32_t kLostNumbers = kCounterStep;
+
 /// Neighbors that hear the same group command wait up to this time, so that
 /// they do not repeat it together.
 constexpr uint32_t kRelaySpreadMs = 50;
@@ -128,6 +132,81 @@ bool MeshCore::isFresh(const FrameInfo& info, const MacAddress& from) {
   return false;
 }
 
+void MeshCore::checkLostCounter(const FrameInfo& info, const RadioFrame& frame, uint64_t now) {
+  const uint32_t highest = guard_.highest(info.origin);
+  if (mode_ != Mode::Active || highest <= kLostNumbers || info.counter >= highest - kLostNumbers) {
+    return;
+  }
+  // Every neighbor hears a broadcast, and a few answers are enough.
+  if (frame.broadcast &&
+      randomBelow(*parts_.random, static_cast<uint32_t>(neighbors_.count() + 1)) >= kAnswers) {
+    return;
+  }
+  // The message can come over several hops. Then the board before us learns the
+  // number, and it tells the next one when it hears the node again.
+  planLastNumber(frame.from, info.origin, info.counter,
+                 frame.broadcast ? soon(now, kAnswerSpreadMs) : now, now);
+}
+
+void MeshCore::planLastNumber(const MacAddress& to, const MacAddress& node, uint32_t seen,
+                              uint64_t dueMs, uint64_t now) {
+  PendingNumber* place = nullptr;
+  for (PendingNumber& number : numbers_) {
+    if (number.to == to && number.node == node &&
+        (number.doneMs == 0 || now < number.doneMs + kAnsweredMs)) {
+      return;
+    }
+    if (number.to.isZero() || number.doneMs != 0) {
+      place = &number;
+    }
+  }
+  if (place != nullptr) {
+    *place = PendingNumber{to, node, seen, dueMs, 0};
+  }
+}
+
+void MeshCore::onLastNumber(const RadioFrame& frame, const uint8_t* plain, uint64_t now) {
+  LastNumberMessage message = LastNumberMessage();
+  if (decode(plain, frame.size, message) != CodecResult::Ok) {
+    ++stats_.rejectedFrames;
+    return;
+  }
+  if (message.node != self_) {
+    if (message.highest > kLostNumbers) {
+      // Not the full number. A message of a working node can still be on its way.
+      guard_.raise(message.node, message.highest - kLostNumbers);
+    }
+    if (mode_ == Mode::Active && neighbors_.find(message.node) != nullptr) {
+      planLastNumber(message.node, message.node, message.seen, now, now);
+    }
+    return;
+  }
+  // A recorded answer names a number that we did not use since our start. It
+  // could lead us to numbers that we used after it was recorded.
+  bool skipped = false;
+  if (!counter_.isRecent(message.seen) ||
+      counter_.skipPast(message.highest, skipped) != Error::Ok || !skipped) {
+    return;
+  }
+  if (mode_ != Mode::Active) {
+    return;
+  }
+  // Everything that we sent before was dropped, so start again.
+  if (tree_.leads()) {
+    setEarlier(lifeSignMs_, now);
+    return;
+  }
+  if (inFlight_ == InFlight::ToParent) {
+    inFlight_ = InFlight::Other;
+  }
+  up_.clear();
+  joinTries_ = 0;
+  if (tree_.isConnected()) {
+    setEarlier(joinMs_, now);
+  }
+  setEarlier(beaconMs_, soon(now, spreadMs()));
+}
+
 void MeshCore::handleFrame(const RadioFrame& frame) {
   // While the radio looks for the router or calls nodes, answers are not for us.
   if (mode_ == Mode::Stopped || looking_ || (mode_ != Mode::Active && mode_ != Mode::Scanning)) {
@@ -172,6 +251,7 @@ void MeshCore::handleFrame(const RadioFrame& frame) {
     }
     return;
   }
+  checkLostCounter(info, frame, now);
   if (!isFresh(info, frame.from)) {
     return;
   }
@@ -179,6 +259,8 @@ void MeshCore::handleFrame(const RadioFrame& frame) {
 
   if (info.type == MessageType::Beacon || info.type == MessageType::ProbeReply) {
     onBeacon(frame, received_, now);
+  } else if (info.type == MessageType::LastNumber) {
+    onLastNumber(frame, received_, now);
   } else if (mode_ == Mode::Active) {
     switch (info.type) {
       case MessageType::Probe:
@@ -455,6 +537,9 @@ void MeshCore::onRouted(const RadioFrame& frame, const FrameInfo& info, const ui
     onAssign(assign, now);
     return;
   }
+  if (provenRoot_ != info.origin) {
+    return;  // It can be a recorded one. The root sends a new one again.
+  }
   // A direct copy of a group command has the groups in its destination. The
   // last hop of the route already names this node.
   GroupMask groups = kNoGroups;
@@ -465,6 +550,13 @@ void MeshCore::onRouted(const RadioFrame& frame, const FrameInfo& info, const ui
 }
 
 void MeshCore::onAssign(const AssignMessage& message, uint64_t now) {
+  if (message.startId != startId_) {
+    ++stats_.rejectedFrames;  // The answer to a JOIN from before our start, or a recorded one.
+    return;
+  }
+  // Its message number is new too. From now on, the replay guard knows a present
+  // number of this root, and drops all commands from before.
+  provenRoot_ = tree_.root().id;
   hasIndex_ = true;
   index_ = message.index;
   indexEpoch_ = message.indexEpoch;
@@ -490,7 +582,9 @@ void MeshCore::onGroupCommand(const RadioFrame& frame, const uint8_t* plain, uin
   if (tree_.leads() || !tree_.root().real || header.origin != tree_.root().id) {
     return;
   }
-  if ((groups & groups_) != 0) {
+  // Without an answer of the root since our start, it can be a recorded one. The
+  // root sees that we did not run it, and sends a direct copy.
+  if ((groups & groups_) != 0 && provenRoot_ == header.origin) {
     static_cast<void>(runCommand(command.commandId, groups, command.data, command.dataSize));
   }
   if (!branches_.needs(groups, now)) {

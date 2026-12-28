@@ -27,6 +27,7 @@ Error MessageCounter::begin() {
   limit_ = size == 0 ? (random_.next() & kMaxRandomStart) : reader.u32();
   // We do not know how many numbers below the limit were used, so skip them all.
   last_ = limit_;
+  start_ = last_;
   const Error error = reserve();
   ready_ = error == Error::Ok;
   return error;
@@ -44,6 +45,31 @@ Error MessageCounter::next(uint32_t& value) {
   }
   ++last_;
   value = last_;
+  return Error::Ok;
+}
+
+Error MessageCounter::skipPast(uint32_t highest, bool& skipped) {
+  skipped = false;
+  if (!ready_) {
+    return Error::NotRunning;
+  }
+  if (highest <= last_) {
+    return Error::Ok;
+  }
+  if (highest > kMaxSkipPast) {
+    return Error::CryptoFailed;
+  }
+  const uint32_t oldLimit = limit_;
+  limit_ = highest + kNumbersAfterLoss + (random_.next() & (kNumbersAfterLoss - 1));
+  const uint32_t target = limit_;
+  const Error error = reserve();
+  if (error != Error::Ok) {
+    limit_ = oldLimit;
+    return error;
+  }
+  last_ = target;
+  start_ = target;
+  skipped = true;
   return Error::Ok;
 }
 

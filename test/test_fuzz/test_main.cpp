@@ -48,6 +48,7 @@ static void readEverything(const uint8_t* frame, size_t size) {
   BetterRootMessage betterRoot = BetterRootMessage();
   BeaconMessage beaconMessage = BeaconMessage();
   ChannelMoveMessage move = ChannelMoveMessage();
+  LastNumberMessage number = LastNumberMessage();
   decodeHeader(frame, size, header);
   decodeHeader(frame, size, local);
   decode(frame, size, status);
@@ -59,6 +60,7 @@ static void readEverything(const uint8_t* frame, size_t size) {
   decode(frame, size, betterRoot);
   decode(frame, size, beaconMessage);
   decode(frame, size, move);
+  decode(frame, size, number);
 }
 
 /// Checks one message. If it can be read, writing it again gives the same bytes.

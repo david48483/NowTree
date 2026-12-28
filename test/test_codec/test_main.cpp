@@ -26,16 +26,17 @@ static size_t sampleSize(MessageType type) {
 
 static void test_sizes_match_the_protocol() {
   TEST_ASSERT_EQUAL(55, sampleSize(MessageType::Status));
-  TEST_ASSERT_EQUAL(45, sampleSize(MessageType::Join));
+  TEST_ASSERT_EQUAL(53, sampleSize(MessageType::Join));
   TEST_ASSERT_EQUAL(68, sampleSize(MessageType::Command));
   TEST_ASSERT_EQUAL(33, sampleSize(MessageType::CommandAck));
   TEST_ASSERT_EQUAL(49, sampleSize(MessageType::GroupCommand));
   TEST_ASSERT_EQUAL(43, sampleSize(MessageType::BetterRoot));
-  TEST_ASSERT_EQUAL(37 + 3 * 6, sampleSize(MessageType::Assign));
+  TEST_ASSERT_EQUAL(43 + 3 * 6, sampleSize(MessageType::Assign));
   TEST_ASSERT_EQUAL(45 + 3, sampleSize(MessageType::Beacon));
   TEST_ASSERT_EQUAL(24, sampleSize(MessageType::Probe));
   TEST_ASSERT_EQUAL(45, sampleSize(MessageType::ProbeReply));
   TEST_ASSERT_EQUAL(31, sampleSize(MessageType::ChannelMove));
+  TEST_ASSERT_EQUAL(38, sampleSize(MessageType::LastNumber));
 }
 
 // These bytes are written by hand. If this test fails, the radio format changed.
@@ -43,11 +44,12 @@ static void test_exact_bytes() {
   uint8_t data[250];
   FrameBuffer out = {data, sizeof(data), 0};
 
-  const uint8_t join[45] = {0x11, 0x22, 0x33, 0x44, 0x22, 0x05, 8,                       //
+  const uint8_t join[53] = {0x11, 0x22, 0x33, 0x44, 0x22, 0x05, 8,                       //
                             0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0,    0,    0, 0, 0, 0,  //
                             0x01, 0x02, 0x03, 0x04,                                      //
                             0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0xB5, 0x21, 0x22,              //
-                            0x31, 0x32, 0x33, 0x34, 0x41, 0x42};
+                            0x31, 0x32, 0x33, 0x34, 0x41, 0x42,                          //
+                            0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98};
   assertResult(CodecResult::Ok, write(MessageType::Join, out));
   TEST_ASSERT_EQUAL(sizeof(join), out.size);
   TEST_ASSERT_EQUAL_HEX8_ARRAY(join, data, sizeof(join));
@@ -121,9 +123,9 @@ static void test_fields_are_read_correctly() {
   assertResult(CodecResult::Ok, decode(data, out.size, assign));
   TEST_ASSERT_EQUAL(3, assign.route.hopCount);
   TEST_ASSERT_EQUAL(2, assign.route.hops[2].bytes[5]);
-  TEST_ASSERT_EQUAL_HEX16(0x5251, assign.commandId);
   TEST_ASSERT_EQUAL_HEX16(0x7271, assign.index);
   TEST_ASSERT_EQUAL(9, assign.indexEpoch);
+  TEST_ASSERT_TRUE(assign.startId == 0x9897969594939291);
 
   assertResult(CodecResult::Ok, write(MessageType::ChannelMove, out));
   ChannelMoveMessage move = ChannelMoveMessage();
@@ -192,6 +194,8 @@ static void test_wrong_values_are_not_written() {
   assertResult(CodecResult::InvalidField, encode(localHeader(), move, out));
   move.channel = 14;
   assertResult(CodecResult::InvalidField, encode(localHeader(), move, out));
+  const LastNumberMessage number = {kParent, 5, 5};
+  assertResult(CodecResult::InvalidField, encode(localHeader(), number, out));
 
   BeaconMessage message = beacon();
   LocalHeader local = localHeader();
@@ -226,6 +230,11 @@ static void test_wrong_values_are_not_read() {
   data[16] = 2;  // The root is real (1) or a leader (0).
   assertResult(CodecResult::InvalidField, decode(data, out.size, message));
 
+  assertResult(CodecResult::Ok, write(MessageType::LastNumber, out));
+  LastNumberMessage number = LastNumberMessage();
+  data[29] = 0;  // The highest number is now below the one that was seen.
+  assertResult(CodecResult::InvalidField, decode(data, out.size, number));
+
   assertResult(CodecResult::Ok, write(MessageType::GroupCommand, out));
   GroupCommandMessage group = GroupCommandMessage();
   data[13] = 0;
@@ -258,7 +267,7 @@ static void test_unknown_and_reserved_types_are_ignored() {
   FrameInfo info = FrameInfo();
   write(MessageType::Status, out);
   for (unsigned number = 0; number < 32; ++number) {
-    if (number >= 1 && number <= 11) {
+    if (number >= 1 && number <= 12) {
       continue;
     }
     data[4] = static_cast<uint8_t>(0x20 | number);

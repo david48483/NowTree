@@ -54,8 +54,8 @@ The design limit is **30% channel use**. The rest is for collisions and for Wi-F
 | STATUS | 55 | 1.65 | H | not yet |
 | BEACON, N=20 | 48 | 1.28 | 1 per node | not yet |
 | BEACON, N=320 | 85 | 1.58 | 1 per node | not yet |
-| JOIN | 45 | 1.57 | H | not yet |
-| ASSIGN, H=3 | 55 | 1.65 | H | not yet |
+| JOIN | 53 | 1.63 | H | not yet |
+| ASSIGN, H=3 | 61 | 1.70 | H | not yet |
 | CMD, H=3 | 68 | 1.75 | H | not yet |
 | CMD_ACK | 33 | 1.47 | H | not yet |
 | GROUP_CMD | 49 | 1.29 | 1 per relay, about N/3 | not yet |
@@ -75,8 +75,8 @@ In milliseconds, with H=3.
 | Command to one node, and its CMD_ACK | 10 | 10 | 10 | 10 | 10 | 10 |
 | Command to a group | 5 | 9 | 22 | 44 | 86 | 138 |
 | Channel move | 34 | 69 | 172 | 343 | 686 | 1098 |
-| JOIN from all nodes | 47 | 94 | 236 | 471 | 942 | 1507 |
-| ASSIGN to all nodes, the answer to JOIN | 50 | 99 | 248 | 495 | 990 | 1584 |
+| JOIN from all nodes | 49 | 98 | 245 | 490 | 980 | 1569 |
+| ASSIGN to all nodes, the answer to JOIN | 51 | 102 | 255 | 509 | 1019 | 1630 |
 
 The beacon carries one acknowledgement bit for each node. For 320 nodes this adds
 40 bytes to a beacon. One ACK message per status would add 1415 ms to every

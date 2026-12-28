@@ -42,11 +42,11 @@ V2_MAX_BYTES = 1470
 
 STATUS_BASE_BYTES = 39  # A STATUS message without the user data.
 BEACON_BASE_BYTES = 45  # A BEACON without the acknowledgement bits.
-JOIN_BYTES = 45
+JOIN_BYTES = 53
 CMD_BASE_BYTES = 50  # A CMD with 16 data bytes, without the route.
 ROUTE_HOP_BYTES = 6  # Added to a CMD and an ASSIGN for every hop in the route.
 CMD_ACK_BYTES = 33
-ASSIGN_BASE_BYTES = 37  # An ASSIGN without the route.
+ASSIGN_BASE_BYTES = 43  # An ASSIGN without the route.
 GROUP_CMD_BYTES = 49  # With 16 data bytes.
 CHANNEL_MOVE_BYTES = 31
 PROBE_BYTES = 24

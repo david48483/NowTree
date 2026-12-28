@@ -75,16 +75,17 @@ The total size includes the header and the signature.
 | Type | Number | Kind | Content | Total size |
 |---|---|---|---|---|
 | STATUS | 1 | end-to-end | parent 6, lastGroupCommand 2, data | 39 + data |
-| JOIN | 2 | end-to-end | parent 6, lastGroupCommand 2, groups 4, capabilities 2 | 45 |
+| JOIN | 2 | end-to-end | parent 6, lastGroupCommand 2, groups 4, capabilities 2, startId 8 | 53 |
 | CMD | 3 | end-to-end | hopCount 1, route 6 per hop, commandId 2, data | 34 + 6 per hop + data |
 | CMD_ACK | 4 | end-to-end | commandId 2 | 33 |
 | GROUP_CMD | 5 | end-to-end | commandId 2, data | 33 + data |
 | BETTER_ROOT | 6 | end-to-end | realRoot 1, rootId 6, rootSeq 4, channel 1 | 43 |
-| ASSIGN | 7 | end-to-end | hopCount 1, route 6 per hop, commandId 2, index 2, indexEpoch 1 | 37 + 6 per hop |
+| ASSIGN | 7 | end-to-end | hopCount 1, route 6 per hop, index 2, indexEpoch 1, startId 8 | 43 + 6 per hop |
 | BEACON | 8 | local | see below | 45 + acknowledgement bits |
 | PROBE | 9 | local | nothing | 24 |
 | PROBE_REPLY | 10 | local | like BEACON, without acknowledgement bits | 45 |
 | CHANNEL_MOVE | 11 | local | channel 1, moveSeq 4, remainingMs 2 | 31 |
+| LAST_NUMBER | 12 | local | node 6, seen 4, highest 4 | 38 |
 
 ### Content of each type
 
@@ -106,6 +107,7 @@ The offsets count from the start of the message. The signature follows the last 
 | 29 | lastGroupCommand | 2 | Like in STATUS |
 | 31 | groups | 4 | Bit n means group n |
 | 35 | capabilities | 2 | Bit 0: accepts messages above 250 bytes. The other bits are 0 |
+| 37 | startId | 8 | Random number that the origin chose at its start |
 
 **CMD**, with H for the number of hops
 
@@ -122,9 +124,9 @@ The offsets count from the start of the message. The signature follows the last 
 |---|---|---|---|
 | 23 | hopCount | 1 | H, 1 to 16 |
 | 24 | route | 6 x H | Like in CMD |
-| 24 + 6H | commandId | 2 | Always 0 in this version |
-| 26 + 6H | index | 2 | 0 to 511 |
-| 28 + 6H | indexEpoch | 1 | 1 to 255. The index is valid only in this epoch |
+| 24 + 6H | index | 2 | 0 to 511 |
+| 26 + 6H | indexEpoch | 1 | 1 to 255. The index is valid only in this epoch |
+| 27 + 6H | startId | 8 | The one from the JOIN |
 
 **CMD_ACK**
 
@@ -171,6 +173,14 @@ The offsets count from the start of the message. The signature follows the last 
 | 16 | channel | 1 | The new channel |
 | 17 | moveSeq | 4 | A lower number is an older move |
 | 21 | remainingMs | 2 | Time until the move, in milliseconds |
+
+**LAST_NUMBER**
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 16 | node | 6 | The node that lost its counter |
+| 22 | seen | 4 | Number of the message that showed it |
+| 26 | highest | 4 | Highest number of this node that the sender knows. Larger than `seen` |
 
 Limits:
 
@@ -254,6 +264,56 @@ same or a lower number. It remembers end-to-end and local messages separately.
 A BEACON arrives directly, but a STATUS that was sent before it can arrive later
 over a longer path.
 
+## Commands after a restart
+
+A node does not save the numbers of the others. So after a restart, a recorded command
+would look new. This prevents it:
+
+1. At each start, the node chooses a random `startId` of 8 bytes. It is in every JOIN.
+2. The root puts it into the ASSIGN, which has the present message number of the root.
+3. The node ignores an ASSIGN with another `startId`. A recorded one is from an earlier
+   start, so it has another one.
+4. The node runs commands only after such an ASSIGN from its present root. From then on it knows
+   a present number of the root, and drops all commands with a lower one.
+
+Until then the node is in the tree, sends its statuses and passes messages on, but it does not
+run or confirm a command. The root sends the command again, as it does after a lost message.
+The same happens when a node gets a root that did not answer it since its start.
+
+## A node that lost its counter
+
+A node that was only off, for any time, still has its counter. It needs nothing from
+this section. But a node whose flash memory was erased can start below its old numbers, and
+then its neighbors drop its messages. They help it:
+
+1. The node sends its normal messages. The first one is the PROBE of its scan.
+2. A neighbor gets a message with a correct signature, but its number is more than 1024
+   below the highest one that it knows. A working node never sends such a number. The
+   neighbor drops the message as before, and answers with a LAST_NUMBER.
+3. The node goes to `highest` + 1048576 + a random number below 1048576. It saves this
+   first, and then it sends its messages again with new numbers.
+
+Rules for the node:
+
+- **`seen` must be a number that it used since its start.** No number is used twice, so this
+  shows that the answer is new. A recorded answer could lead the node to numbers that it
+  used after the recording, and that would break the encryption.
+- **The counter only goes up.** With answers from several neighbors, the highest one counts.
+- **`highest` must not be above 3221225471.** So a billion numbers always stay free.
+- **The large step** is for messages that the neighbor missed before the loss. A node with a
+  round of 5 seconds needs weeks to use so many numbers.
+
+The neighbor does not accept anything that it did not accept before. If the message was a
+recorded one, the real node gets an answer that it does not need, and ignores it.
+
+**Over several hops.** Sometimes only a board further up knows the old number. It sends the
+LAST_NUMBER to the board that passed the message on. That board notes `highest` - 1024 for the
+node, so it only becomes stricter. If it hears the node itself, it tells the node at once. If
+not, it does the same with the next message of the node, one hop closer to it.
+
+After a broadcast, about six neighbors answer, within 20 ms. A board sends the same
+LAST_NUMBER at most once in 100 ms.
+
 ## The tree
 
 Each board starts as the leader of its own tree, and then joins better ones. A
@@ -310,6 +370,8 @@ chooses a new `indexEpoch`, and all nodes ask for a new index.
 
 ## Commands
 
+A node runs commands only after an ASSIGN since its start, see "Commands after a restart".
+
 **To one node.** The root writes the whole path into the CMD. The last hop is the
 target. The node runs it and answers with a CMD_ACK. Without an answer, the root
 sends it again with the same `commandId`. The node remembers the last ids, so it
@@ -356,10 +418,10 @@ that never heard it.
 - All nodes share one key. Somebody who reads it from one device can send
   messages in the name of every node.
 - The highest numbers are not saved. After a node restarts, a recorded message
-  can be accepted one time, until the node hears the real sender again.
-- A device that lost its flash memory starts at a new random number. If this is
-  lower than its old number, the others drop its messages until they forget the
-  old number.
-  A restart helps, and at the root also `forgetNode()`.
+  can be accepted one time, until the node hears the real sender again. This is not
+  true for commands. After the root restarts, it can accept a recorded status.
+- A device that lost its flash memory can use some of its old numbers again, before a
+  neighbor tells it the last one, or if no neighbor remembers it. The random start makes
+  this very unlikely.
 - Somebody can stop a message on its way, and deliver it later to a node that got
   no newer message from the same sender. The signature is still correct then.

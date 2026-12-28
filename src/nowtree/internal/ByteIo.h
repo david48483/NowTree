@@ -59,6 +59,15 @@ class ByteWriter {
   }
 
   /**
+   * @brief Writes a 64 bit number, low byte first.
+   * @param value  The number.
+   */
+  void u64(uint64_t value) {
+    u32(static_cast<uint32_t>(value & 0xFFFFFFFFU));
+    u32(static_cast<uint32_t>(value >> 32U));
+  }
+
+  /**
    * @brief Writes a device address.
    * @param id  The address.
    */
@@ -147,6 +156,15 @@ class ByteReader {
     }
     return static_cast<uint32_t>(raw[0]) | (static_cast<uint32_t>(raw[1]) << 8U) |
            (static_cast<uint32_t>(raw[2]) << 16U) | (static_cast<uint32_t>(raw[3]) << 24U);
+  }
+
+  /**
+   * @brief Reads a 64 bit number, low byte first.
+   * @return The number, or 0 if it is missing.
+   */
+  uint64_t u64() {
+    const uint64_t low = u32();
+    return static_cast<uint64_t>(u32()) << 32U | low;
   }
 
   /**
