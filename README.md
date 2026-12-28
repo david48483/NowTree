@@ -164,7 +164,7 @@ All of this was tested in the simulator. On real boards, all but the last row wa
 | ESP32-C3, a real home router, a power failure, 24 hours | not tested, planned after the first release |
 | Range and power use | not tested |
 
-One weakness is known: a node that hears the root well, but that the root hears badly, can change its parent too often. A fix is being tested. [BOARD_TESTS.md](docs/BOARD_TESTS.md) has every test, also the failed ones.
+The tests found one fault: a node that heard the root well, but that the root heard badly, changed its parent too often. The fix passes in the simulator, and is being tested on boards. [BOARD_TESTS.md](docs/BOARD_TESTS.md) has every test, also the failed ones.
 
 **In the simulator**, with the real network code and a simulated radio:
 
@@ -174,7 +174,7 @@ One weakness is known: a node that hears the root well, but that the root hears 
 | A board in the middle fails, and the ones below it find another way | 5.0 s |
 | The router changes its channel, and all statuses arrive again | 15.0 s |
 | 20% of the messages get lost for half an hour | 100% of the nodes had a recent status |
-| 320 nodes start at the same moment, and all report | 30.8 s |
+| 320 nodes start at the same moment, and all report | 41.6 s |
 
 By calculation, 20 nodes that report 16 bytes every 5 seconds over 3 hops use 2.5% of the channel. [COST.md](docs/COST.md) has more, and [SCENARIOS.md](docs/SCENARIOS.md) has all situations.
 

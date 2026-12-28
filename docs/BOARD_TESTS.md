@@ -5,7 +5,7 @@ them ran on 2026-12-28, with the tool in [tools/bench](../tools/bench/README.md)
 The [scenarios](SCENARIOS.md) are different: they run in a simulator.
 
 **The tests are not finished.** A run of one hour with 20 commands per second is still
-going on, and has no result here yet.
+going on, and has no result here yet. It also tests the fix for finding 1 below.
 
 ## What was not tested
 
@@ -66,8 +66,9 @@ lost. In the second run, E3 restarted because somebody touched it.
 **Finding 1: a weak way to the root.** E4 heard the root well enough, at -81 dBm. But the
 root heard E4 only at -94 dBm, and 64 of 209 messages failed. Through S2, 0 of 41
 failed. E4 still went back to the direct way again and again, and lost its parent 14
-times. The choice of a parent looks only at the signal and the hops, not at failed messages.
-A fix passes in the simulator. It is not proven on boards yet, and not in this version.
+times. The choice of a parent looked only at the signal and the hops, not at failed messages.
+Now failed messages count too. In the simulator this helps, see number 33 in
+[SCENARIOS.md](SCENARIOS.md). It is not proven on real boards yet.
 
 **Finding 2: missing statuses.** The root also heard E1 at only -94 dBm. 5 of its 179 statuses
 did not arrive, and 6 arrived twice. The cause is not known yet.
@@ -119,4 +120,4 @@ The first session gave the same numbers for the ESP32, within 0.1 KB.
 
 The first session used commit `900b369`, and the second one `5594cc2`. The library code is the
 same in both. The second long run used `faa16ad`, and the channel test `25ebe5c`. They
-change only the test tool.
+change only the test tool. The fix for finding 1 came after all tests on this page, in `1dfa531`.
