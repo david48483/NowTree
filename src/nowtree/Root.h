@@ -312,6 +312,17 @@ class Root {
   RootState state() const;
 
   /**
+   * @brief Gives the address of this board.
+   *
+   * Other boards see this address as the sender, and use it to send to this board.
+   *
+   * @return The address, or zero if the library is not running.
+   *
+   * @note Safe to call from any task. Do not call it from an interrupt.
+   */
+  MacAddress address() const;
+
+  /**
    * @brief Gives the parent of this board.
    *
    * A root has a parent only in RootState::Replaced, when another root leads.

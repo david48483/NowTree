@@ -30,6 +30,7 @@ void useNode() {
     (void)command.size;
   }
   nowtree::DiagnosticEvent events[nowtree::kHistorySize];
+  (void)node.address();
   (void)node.history(events, nowtree::kHistorySize);
 }
 

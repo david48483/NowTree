@@ -194,6 +194,12 @@ class MeshCore {
   RootState rootState() const;
 
   /**
+   * @brief Gives the address of this board.
+   * @return The address that the radio had at begin().
+   */
+  MacAddress address() const { return self_; }
+
+  /**
    * @brief Gives the parent.
    * @return The parent, or zero.
    */
