@@ -64,6 +64,10 @@ NodeState Node::state() const {
   return impl_ ? impl_->snapshot().nodeState : NodeState::Stopped;
 }
 
+MacAddress Node::address() const {
+  return impl_ ? impl_->snapshot().address : MacAddress();
+}
+
 MacAddress Node::parent() const {
   return impl_ ? impl_->snapshot().parent : MacAddress();
 }

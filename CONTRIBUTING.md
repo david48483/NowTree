@@ -13,12 +13,30 @@ Ubuntu 24.04 has the right versions of these tools.
 ## Check your change
 
 ```sh
-pio test -e native -e native17 -e native_asan   # unit tests
+pio test -e native -e native17 -e native_asan -e native_tsan   # unit tests
 pio run -e esp32c3-core3                        # build an example for one board
 tools/check.sh                                  # format, headers, clang-tidy and docs
 ```
 
 GitHub Actions runs the same checks on every push, and builds every example for every board.
+
+## Test on a real board
+
+Connect one board with a USB cable and run the line for its chip:
+
+```sh
+pio test -e esp32-core3 -vv
+pio test -e esp32s3-core3 -vv
+pio test -e esp32c3-core3 -vv
+```
+
+This replaces the program on the board. It takes a few minutes. The lines that start with `MEASURED` show how long the network key takes at each processor speed, how long encryption takes, and the free memory before and after 100 starts.
+
+Some boards have no USB chip, and use the USB port of the ESP32 itself. If you see no output, add this before the command:
+
+```sh
+PLATFORMIO_BUILD_FLAGS="-DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1"
+```
 
 ## Code rules
 

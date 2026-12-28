@@ -221,6 +221,17 @@ class Node {
   NodeState state() const;
 
   /**
+   * @brief Gives the address of this board.
+   *
+   * Other boards see this address as the sender, and use it to send to this board.
+   *
+   * @return The address, or zero if the library is not running.
+   *
+   * @note Safe to call from any task. Do not call it from an interrupt.
+   */
+  MacAddress address() const;
+
+  /**
    * @brief Gives the parent of this node.
    *
    * @return The parent, or zero if there is none.

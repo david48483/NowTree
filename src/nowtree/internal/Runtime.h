@@ -49,6 +49,7 @@ struct Handlers {
 struct Snapshot {
   NodeState nodeState = NodeState::Stopped;                  ///< State of a node.
   RootState rootState = RootState::Stopped;                  ///< State of a root.
+  MacAddress address = {};                                   ///< This board, or zero.
   MacAddress parent = {};                                    ///< The parent, or zero.
   uint8_t distance = 0;                                      ///< Hops to the root.
   uint8_t channel = 0;                                       ///< Channel of the network.

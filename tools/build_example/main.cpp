@@ -5,6 +5,9 @@
  * Set NOWTREE_EXAMPLE to the name of the example folder.
  * This file is not part of the library.
  */
+// A test program has its own setup() and loop().
+#ifndef PIO_UNIT_TESTING
+
 #include <Arduino.h>
 
 #ifndef NOWTREE_EXAMPLE
@@ -19,3 +22,5 @@
 // clang-format off
 #include NOWTREE_QUOTE(../../examples/NOWTREE_EXAMPLE/NOWTREE_EXAMPLE.ino)
 // clang-format on
+
+#endif
