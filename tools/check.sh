@@ -37,10 +37,12 @@ check_version() {
 }
 
 # Code in platform/ needs the ESP32 headers, so only the board builds check it.
+# MbedtlsCrypto is the exception. It uses only mbedTLS.
 check_tidy() {
   local tool
   tool=$(find_tool clang-tidy)
-  list_files 'src/*.h' 'src/*.cpp' 'sim/*.h' 'sim/*.cpp' | grep -v '^src/nowtree/platform/' |
+  list_files 'src/*.h' 'src/*.cpp' 'sim/*.h' 'sim/*.cpp' |
+    grep -vP '^src/nowtree/platform/(?!MbedtlsCrypto\.)' |
     xargs -r -P "$(nproc)" -I{} "$tool" --quiet {} -- -x c++ -std=c++11 -Wall -Wextra -Isrc -Isim
 }
 
