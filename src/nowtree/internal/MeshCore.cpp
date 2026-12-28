@@ -88,6 +88,7 @@ MeshCore::MeshCore(const CoreParts& parts, ICoreEvents& events, IRouterLink* rou
       scanWaitMs_(0),
       upMs_(0),
       upFailures_(0),
+      parentNumber_(0),
       downMs_(0),
       downFailures_(0),
       replies_(),
@@ -517,6 +518,7 @@ void MeshCore::applyChange(const TreeChange& change, uint64_t now) {
   if (change.parent) {
     upFailures_ = 0;
     upMs_ = now;
+    static_cast<void>(counter_.next(parentNumber_));
     const Neighbor* parent = neighbors_.find(tree_.parent());
     if (parent != nullptr) {
       scanMs_ = kNever;

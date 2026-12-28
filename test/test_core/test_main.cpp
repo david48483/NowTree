@@ -61,6 +61,51 @@ void test_topology_shows_the_path() {
   TEST_ASSERT_EQUAL(3, net.core(0).topology(nodes, 1));  // It still counts all.
 }
 
+/// Counts how often a node left its parent because its own message came back.
+size_t loopsOf(const Network& net, NodeIndex node) {
+  size_t loops = 0;
+  for (const DiagnosticRecord& record : net.logs[node]->diagnostics) {
+    loops += record.event.type == DiagnosticType::ParentChanged &&
+             record.event.reason == DiagnosticReason::LoopFound;
+  }
+  return loops;
+}
+
+void test_only_a_new_message_that_comes_back_is_a_loop() {
+  Row net;
+  std::vector<std::vector<uint8_t>> sent;
+  net.logs[0]->tap = [&](const RadioFrame& heard) {
+    if (heard.from == addressOf(1) && !heard.broadcast) {
+      sent.emplace_back(heard.data, heard.data + heard.size);
+    }
+  };
+  net.run(kRound + 1);
+  net.logs[0]->tap = nullptr;
+
+  // Node 2 sends the messages of node 1 back to it.
+  const auto sendBack = [&] {
+    for (const std::vector<uint8_t>& data : sent) {
+      RadioFrame frame = RadioFrame();
+      frame.from = addressOf(2);
+      frame.data = data.data();
+      frame.size = data.size();
+      frame.rssi = -60;
+      frame.channel = net.core(1).channel();
+      net.logs[1]->program->onFrame(frame);
+    }
+  };
+  sendBack();
+  TEST_ASSERT_EQUAL(1, loopsOf(net, 1));
+  net.run(6 * kRound);
+  TEST_ASSERT_TRUE(net.allUnder(0));
+
+  // They are now from before the change of the parent, so they are no loop.
+  const MacAddress parent = net.core(1).parent();
+  sendBack();
+  TEST_ASSERT_EQUAL(1, loopsOf(net, 1));
+  TEST_ASSERT_TRUE(net.core(1).parent() == parent);
+}
+
 void test_new_round_reaches_all_nodes() {
   Row net;
   TEST_ASSERT_EQUAL(Error::Ok, net.program(0).setRound(Round::Seconds60));
@@ -158,6 +203,7 @@ int main() {
   UNITY_BEGIN();
   RUN_TEST(test_commands_check_their_arguments);
   RUN_TEST(test_topology_shows_the_path);
+  RUN_TEST(test_only_a_new_message_that_comes_back_is_a_loop);
   RUN_TEST(test_new_round_reaches_all_nodes);
   RUN_TEST(test_forgotten_node_joins_again);
   RUN_TEST(test_table_of_the_root_can_be_full);

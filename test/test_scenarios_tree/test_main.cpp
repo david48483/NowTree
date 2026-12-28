@@ -142,6 +142,49 @@ void test_root_restarts_fast() {
   }
 }
 
+// 34
+void test_root_restarts_again_and_again() {
+  double slowest = 0;
+  double sum = 0;
+  size_t restarts = 0;
+  for (const uint64_t seed : seeds()) {
+    Network net(seed, 0.05);
+    net.add(0, 0, Network::rootConfig());
+    net.addGrid(5, 3, 12.0, 10.0, 5.0);
+    net.world.routerOn(6);
+    net.world.powerOnAll();
+    net.run(60);
+    const SimTime start = net.world.now();
+    const double offSeconds[] = {0.3, 3, 20};
+    for (int i = 0; i < 15; ++i) {
+      net.world.powerOff(0);
+      net.run(offSeconds[i % 3]);
+      net.world.powerOn(0);
+      if (i % 2 == 1) {
+        // The nodes still come back from the first restart.
+        net.run(4 + 4 * net.places.unit());
+        net.world.powerOff(0);
+        net.run(0.3);
+        net.world.powerOn(0);
+      }
+      const double seconds = net.runUntil([&] { return net.allUnder(0); }, 30);
+      CHECK_SEED(seconds >= 0, seed);
+      slowest = std::max(slowest, seconds);
+      sum += seconds;
+      ++restarts;
+      net.run(20 + 10 * net.places.unit());
+    }
+    // Old messages of a node can come back to it. That is no loop.
+    for (NodeIndex i = 1; i < 6; ++i) {
+      CHECK_SEED(
+          !net.reported(i, DiagnosticType::ParentChanged, DiagnosticReason::LoopFound, start),
+          seed);
+    }
+  }
+  std::printf("RESULT 34: all back after at most %.1f s, on average %.1f s\n", slowest,
+              sum / static_cast<double>(restarts));
+}
+
 // 5
 void test_middle_node_fails() {
   double slowest = 0;
@@ -349,6 +392,7 @@ int main() {
   RUN_SCENARIO(test_real_root_joins);
   RUN_SCENARIO(test_root_goes_and_comes_back);
   RUN_SCENARIO(test_root_restarts_fast);
+  RUN_SCENARIO(test_root_restarts_again_and_again);
   RUN_SCENARIO(test_middle_node_fails);
   RUN_SCENARIO(test_weak_way_to_the_root);
   RUN_SCENARIO(test_statuses_with_loss);

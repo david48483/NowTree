@@ -39,6 +39,8 @@ class FakeAir:
 
     def hears(self, a, b):
         """Tells if two boards hear each other."""
+        if any(x.settings["trick"] == "password" and x.has_check for x in (a, b)):
+            return False
         return all(not x.settings["hear"] or y.mac in x.settings["hear"] for x, y in ((a, b), (b, a)))
 
     def tree(self):
@@ -63,7 +65,7 @@ class FakePort:
     def __init__(self, air, clock, name, mac, chip="ESP32-C3", arduino="3.3.9"):
         self.air, self.clock, self.name, self.mac = air, clock, name, mac
         self.chip, self.arduino = chip, arduino
-        self.settings = {"role": "off", "hear": "", "poor": "", "wifi": "", "mhz": "160"}
+        self.settings = {"role": "off", "hear": "", "poor": "", "trick": "", "wifi": "", "mhz": "160"}
         self.output = b""
         self.loses_statuses = False
         self.repeats_commands = False
@@ -71,6 +73,8 @@ class FakePort:
         self.busy = 1
         self.poor = False
         self.learns = True
+        self.has_check = True
+        self.crashes = False
         self.sent = self.load = self.got = 0
         self.numbers = {}
         self.follows = True
@@ -111,6 +115,9 @@ class FakePort:
         self.put(f"NT state role={self.role} uptime={self.uptime()} good={int(self in tree)} "
                  f"parent={parent.mac if parent else '00:00:00:00:00:00'} distance={distance} "
                  f"channel={self.air.channel} free={free} lowest={free - 500} text=A state")
+        self.put(f"NT frames sent=1 failed=0 received=1 rejected={self.uptime()} dropped=0")
+        if self.settings["trick"] == "replay":
+            self.put(f"NT replay count={self.uptime()}")
         if self.role == "root":
             self.put(f"NT commands sent={self.sent} confirmed={self.sent} failed=0 refused=0")
             for board, (above, hops) in tree.items():
@@ -169,7 +176,7 @@ class FakePort:
                 self.settings[name] = value
                 self.put(f"NT saved name={name} ok=1")
             elif word == "restart":
-                self.boot(3)
+                self.boot(4 if self.crashes else 3)
             elif word == "load":
                 self.load = int(rest)
             elif word == "channel":
@@ -327,6 +334,36 @@ class Tests(unittest.TestCase):
             ports[2].learns = False
         self.assertFalse(self.run_tool("poor", change=change))
         self.assertIn("100% of the time", self.text())
+
+    def test_storm(self):
+        self.assertTrue(self.run_tool("storm"), self.text())
+
+    def test_storm_with_two_boards(self):
+        self.assertTrue(self.run_tool("storm", boards=2), self.text())
+
+    def test_storm_finds_a_crash(self):
+        def change(ports):
+            ports[1].crashes = True
+        self.assertFalse(self.run_tool("storm", change=change))
+        self.assertIn("crash", self.text())
+
+    def test_replay(self):
+        self.assertTrue(self.run_tool("replay"), self.text())
+        self.assertEqual("", self.air.boards[0].settings["trick"])
+
+    def test_replay_finds_a_command_that_ran_again(self):
+        def change(ports):
+            ports[1].repeats_commands = True
+        self.assertFalse(self.run_tool("replay", change=change))
+
+    def test_password(self):
+        self.assertTrue(self.run_tool("password"), self.text())
+        self.assertEqual("", self.air.boards[2].settings["trick"])
+
+    def test_password_finds_a_stranger_inside(self):
+        def change(ports):
+            ports[2].has_check = False
+        self.assertFalse(self.run_tool("password", change=change))
 
     def test_cpu(self):
         self.assertTrue(self.run_tool("cpu"), self.text())

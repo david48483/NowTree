@@ -930,6 +930,7 @@ class MeshCore {
   uint32_t scanWaitMs_;       ///< Present wait between two scans of a leader.
   uint64_t upMs_;             ///< No message to the parent before this time.
   uint8_t upFailures_;        ///< Failed sends to the parent in a row.
+  uint32_t parentNumber_;     ///< Our message number when we chose the present parent.
   uint64_t downMs_;           ///< No message to children before this time.
   uint8_t downFailures_;      ///< Failed sends of the first message in down_.
   PendingReply replies_[4];   ///< Boards that wait for a PROBE_REPLY.

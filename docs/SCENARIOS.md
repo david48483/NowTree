@@ -21,7 +21,7 @@ no extra loss. The last column shows the worst of the 20 runs.
 | 7 | Commands to single nodes, 20% loss | No command runs twice, and the reported result is right | 1360 of 1360 confirmed |
 | 8 | Commands to groups, half of the runs with 20% loss | All members run it once, and nobody else | passed |
 | 9 | The router changes its channel | All statuses are back within 5 rounds | 15.0 s |
-| 10 | A node misses the move | It finds the network alone | 16.8 s |
+| 10 | A node misses the move | It finds the network alone | 25.0 s |
 | 11 | The router goes away | Nobody changes the channel, and the network works | passed |
 | 12 | A node starts between two islands on different channels | One network | 9.6 s |
 | 13 | Two islands come into range, and no board starts | One network within 3 minutes | 74 s |
@@ -45,6 +45,7 @@ no extra loss. The last column shows the worst of the 20 runs.
 | 31 | Recorded LAST_NUMBER messages, also for a node that was erased again | None changes a counter | 1,920 messages |
 | 32 | A node restarts, and somebody repeats its recorded commands and ASSIGN messages. Half of the runs with 20% loss | No old command runs, and a new one still does | 1,252,500 messages, new command after 7.3 s |
 | 33 | A node hears the root well, but every third message to the root fails. Another board could pass them on | The node uses the other board, at most 6 changes of the parent in 30 minutes | 3 changes, 79% of the time with the other board |
+| 34 | The root of 5 nodes restarts 15 times, sometimes two times in a row, 5% loss | All nodes are back within 30 s, and no old message looks like a loop | 10.9 s, on average 0.9 s |
 
 Notes:
 
