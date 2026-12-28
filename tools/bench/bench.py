@@ -13,6 +13,7 @@ import datetime
 import getpass
 import importlib.util
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -363,7 +364,7 @@ class Bench:
         plan = {}
         for board in self.boards:
             role = "root" if board is root else "node" if board in nodes else "off"
-            plan[board] = {"role": role, "hear": "", "poor": "", **settings}
+            plan[board] = {"role": role, "hear": "", "poor": "", "trick": "", **settings}
         self.set_up(plan)
 
     def make_chain(self, boards, **settings):
@@ -661,6 +662,94 @@ def test_poor(bench, options):
         bench.check(gap <= FRESH_S, f"longest gap between two statuses {gap:.0f} s")
     finally:
         bench.set_up({node: {"role": "node", "poor": ""}})
+
+
+def test_storm(bench, options):
+    """Boards restart at random times, also the root, while commands go around."""
+    need(bench, 3)
+    root, *nodes = bench.boards
+    bench.make_network(root, nodes, mhz="160")
+    if not bench.check_connected(bench.boards, 120):
+        return
+    marks = {board: len(board.lines) for board in bench.boards}
+    # The same numbers each time, so that a problem can be repeated.
+    choice = random.Random(options.seed)
+    root.send("load 5")
+    end = bench.clock.now() + options.minutes * 60
+    slowest = 0
+    rounds = 0
+    while bench.clock.now() < end:
+        falling = choice.sample(bench.boards, choice.choice((1, 1, 2)))
+        for board in falling:
+            board.send("restart")
+            bench.pump(choice.choice((0, 0.5, 3)))
+        # The boards need this long to print their first line.
+        bench.pump(4)
+        took = bench.wait_good(bench.boards, 90)
+        rounds += 1
+        if took is None:
+            names = ", ".join(board.name for board in falling)
+            missing = ", ".join(b.name for b in bench.boards if b.last("state").get("good") != "1")
+            bench.check(False, f"restart {rounds} of {names}: not connected after 90 s: {missing}")
+            return
+        slowest = max(slowest, took + 4)
+        root.send("load 5")  # The root forgets it after a restart.
+        bench.pump(choice.choice((0, 5, 15, 30)))
+    bench.check(True, f"{rounds} times, one or two boards restarted. "
+                      f"All were connected again after at most {slowest:.0f} s")
+    root.send("load 0")
+    for board in bench.boards:
+        resets = [number(v, "reset") for _, v in board.since(marks[board], "boot")]
+        bad = [RESET_REASONS.get(r, str(r)) for r in resets if r in BAD_RESETS]
+        bench.check(not bad, f"{board.name}: {len(resets)} restarts, bad ones: {len(bad)} "
+                             f"{', '.join(bad)}")
+    bench.pump(10)
+    bench.wait_reports(nodes)
+    repeated = sum(number(node.last("commands"), "repeated") for node in nodes)
+    bench.check(repeated == 0, f"commands that a node got two times: {repeated}")
+    bench.check_statuses(root, nodes, 60)
+    bench.check_commands(root, nodes)
+
+
+def test_replay(bench, options):
+    """The root sends old messages again. No node may use them."""
+    need(bench, 2)
+    root, *nodes = bench.boards
+    bench.make_network(root, nodes, mhz="160")
+    bench.set_up({root: {"role": "root", "trick": "replay"}})
+    try:
+        if not bench.check_connected(bench.boards, 120):
+            return
+        before = {node: number(node.last("frames"), "rejected") for node in nodes}
+        bench.check_commands(root, nodes, options.minutes * 60, 5)
+        count = number(root.last("replay"), "count")
+        bench.check(count > 0, f"old messages that the root sent again: {count}")
+        for node in nodes:
+            rejected = number(node.last("frames"), "rejected") - before[node]
+            bench.check(rejected > 0, f"{node.name} rejected {rejected} messages")
+        bench.check_statuses(root, nodes, 60)
+    finally:
+        bench.set_up({root: {"role": "node", "trick": ""}})
+
+
+def test_password(bench, _options):
+    """One node has a wrong password. It must stay outside and disturb nobody."""
+    need(bench, 3)
+    root, *nodes, stranger = bench.boards
+    bench.make_network(root, [*nodes, stranger], mhz="160")
+    bench.set_up({stranger: {"role": "node", "trick": "password"}})
+    try:
+        if not bench.check_connected([root, *nodes], 120):
+            return
+        mark, own = len(root.lines), len(stranger.lines)
+        bench.check_statuses(root, nodes, 120)
+        bench.check_commands(root, nodes)
+        got = sum(v.get("from") == stranger.mac for _, v in root.since(mark, "status"))
+        bench.check(got == 0, f"statuses from {stranger.name} with the wrong password: {got}")
+        inside = sum(v.get("good") == "1" for _, v in stranger.since(own, "state"))
+        bench.check(inside == 0, f"{stranger.name} was connected in {inside} reports")
+    finally:
+        bench.set_up({stranger: {"role": "node", "trick": ""}})
 
 
 def test_cpu(bench, options):
@@ -1169,6 +1258,12 @@ def make_parser():
         "--times", type=int, default=9, help="number of changes")
     add("poor", test_poor, "messages from one node to the root fail, so it needs another way"
         ).add_argument("--minutes", type=int, default=10, help="length of the test")
+    storm = add("storm", test_storm, "boards restart at random times, also the root")
+    storm.add_argument("--minutes", type=int, default=15, help="length of the test")
+    storm.add_argument("--seed", type=int, default=1, help="another number gives other times")
+    add("replay", test_replay, "the root sends old messages again").add_argument(
+        "--minutes", type=int, default=3, help="length of the test")
+    add("password", test_password, "the last board has a wrong password")
     cpu = add("cpu", test_cpu, "measure the processor time of the library")
     cpu.add_argument("--load", type=int, default=5, help="commands per second")
     cpu.add_argument("--seconds", type=int, default=60, help="length of each measurement")
