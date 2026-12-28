@@ -1,0 +1,48 @@
+name: Publish to PlatformIO
+
+# Start it by hand, after the release. In "Use workflow from", choose the tag.
+# It needs the repository secret PLATFORMIO_AUTH_TOKEN, the token of the
+# PlatformIO account david48483. A published version can never be replaced.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish
+
+env:
+  PLATFORMIO_VERSION: 6.2.0
+
+jobs:
+  platformio:
+    name: PlatformIO Registry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag and the token
+        env:
+          TOKEN: ${{ secrets.PLATFORMIO_AUTH_TOKEN }}
+        run: |
+          version=$(sed -n 's/^version=//p' library.properties)
+          if [[ "$GITHUB_REF" != "refs/tags/$version" ]]; then
+            echo "::error::This is $GITHUB_REF. Start the job from the tag $version."
+            exit 1
+          fi
+          if [[ -z "$TOKEN" ]]; then
+            echo "::error::The secret PLATFORMIO_AUTH_TOKEN is missing. Nothing was published."
+            exit 1
+          fi
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install PlatformIO
+        run: pip install platformio==$PLATFORMIO_VERSION
+      - name: Pack the library and check the files
+        run: python3 tools/check_package.py
+      - name: Publish
+        env:
+          PLATFORMIO_AUTH_TOKEN: ${{ secrets.PLATFORMIO_AUTH_TOKEN }}
+        run: pio pkg publish --owner david48483 --type library --no-interactive build/package/NowTree.tar.gz
