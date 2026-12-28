@@ -1,7 +1,7 @@
 # NowTree radio protocol, version 1
 
-This page describes the bytes that nodes send to each other, and how they are
-protected. All numbers are little-endian. All sizes are in bytes.
+This page describes the bytes that nodes send to each other, how they are
+protected, and the rules of the network. All numbers are little-endian. All sizes are in bytes.
 
 ## Two kinds of messages
 
@@ -126,6 +126,103 @@ same or a lower number. It remembers end-to-end and local messages separately.
 A BEACON arrives directly, but a STATUS that was sent before it can arrive later
 over a longer path.
 
+## The tree
+
+Each board starts as the leader of its own tree, and then joins better ones. A
+real root is better than a temporary leader. Between two of the same kind, the
+one with the lower address is better.
+
+**Life signs.** The root publishes a new `rootSeq` in its BEACON in every round.
+It comes from the message counter of the root, so it grows also after a restart.
+Each node sends its own BEACON with the new number, at a random time within a
+quarter of a round after it arrived from its parent. So one life sign goes
+through the whole tree like a wave. A node without news from its parent still
+sends a BEACON after one and a half rounds, and it asks the parent with a PROBE.
+
+**Choosing a parent.** Each neighbor has a cost, and the lowest one wins:
+
+| Part | Cost |
+|---|---|
+| Each hop to the root | 100 |
+| Signal less than 10 dB above the limit | 5 for each dB |
+| Runs on battery | 50 |
+| Each child that it already has | 2 |
+
+A new parent must be at least 40 better than the present one, so the tree does
+not jump back and forth. A board with too many children or too many hops, or
+with a signal below the limit, is not chosen.
+
+**No loops.** A node takes a new parent only if its life sign is newer than the
+own one, or if it has the same life sign and is closer to the root than this node
+ever was with it. A board below this node cannot fulfill this. If no neighbor
+does, the node waits without a parent for the next life sign. If a node gets its
+own message back from below, it leaves its parent.
+
+**Silence.** A root or a parent is gone after `missedRounds` and a half without a
+sign. Three failed sends in a row are enough to leave a parent earlier. A node
+without a root leads its own tree. It remembers old roots for 10 minutes, so old
+news cannot bring them back.
+
+## Statuses and indexes
+
+A node sends one STATUS in each round, at its own time. Each node on the path
+passes it to its parent. A STATUS also names the parent, so the root knows the
+path to each node.
+
+A new node sends a JOIN with its groups. The root answers with an ASSIGN, which
+gives the node an index. The node sends its JOIN again until the ASSIGN arrives,
+so an ASSIGN needs no CMD_ACK. It also sends it again after a new parent, after
+new groups, and about every 60 rounds.
+
+The BEACON of the root has one bit for each index. It repeats the alternating bit
+of the last STATUS of that node, and all nodes pass the bits on. When a node sees
+its bit, it uses the other value next time. If no answer comes for several
+rounds, it sends a JOIN again. The root saves the indexes. If it loses them, it
+chooses a new `indexEpoch`, and all nodes ask for a new index.
+
+## Commands
+
+**To one node.** The root writes the whole path into the CMD. The last hop is the
+target. The node runs it and answers with a CMD_ACK. Without an answer, the root
+sends it again with the same `commandId`. The node remembers the last ids, so it
+runs a command only once. If its program refuses a command, it does not
+answer. The root sends the commands to one node one after the other.
+
+**To groups.** The root broadcasts a GROUP_CMD. A node repeats it once, but only
+if a node below it is in one of the groups, or if it does not know the groups of
+all nodes below. Each STATUS has the id of the last group command. After a round,
+the root sends a direct copy to each member that is still missing. This copy is a
+CMD with the group mask as its destination.
+
+## Channels
+
+**Scan.** A node sends two PROBE messages on each channel, and listens for 60 ms.
+It scans when it starts, and when it is without a parent for more than a round. A
+temporary leader also scans later, first often and then less and less, up to the
+scan interval. A real root does not scan after its start.
+
+**Islands.** A board that finds two trees on different channels joins the better
+one. It tells the other one with a BETTER_ROOT, and the leader there moves its
+whole tree.
+
+**Moving.** The leader sends a CHANNEL_MOVE with a countdown of 3 seconds. Each
+node repeats it three times, with the time that is left. Then all of them change
+at about the same moment. A node that misses it finds the others with a scan.
+
+**A new root** looks for its router first. Then it visits every channel, and sends
+a BEACON and a CHANNEL_MOVE three times on each one.
+
+**The router.** When a root loses its router, it looks on all channels, one at a
+time. It is away for a moment, and then listens to its nodes before the next look.
+If the router is on another channel, the root looks there a second time after one
+second. Only then the network moves. Without a router the network stays where it
+is, and the root looks again after 5 seconds, and later up to every minute.
+
+**Old CHANNEL_MOVE messages.** `moveSeq` comes from the same counter as `rootSeq`.
+A node drops a CHANNEL_MOVE that is older than the life sign before the present
+one. Otherwise somebody could record one near the root, and use it later on a node
+that never heard it.
+
 ## Known limits
 
 - All nodes share one key. Somebody who reads it from one device can send
@@ -135,3 +232,6 @@ over a longer path.
 - A device that lost its flash memory starts at a new random number. If this is
   lower than its old number, the others drop its messages until they forget the
   old number.
+  A restart helps, and at the root also `forgetNode()`.
+- Somebody can stop a message on its way, and deliver it later to a node that got
+  no newer message from the same sender. The signature is still correct then.

@@ -33,20 +33,28 @@ writeTree(world, 0, std::cout);
 writeSummary(world, 0, std::cout);
 ```
 
-`FixedTreeProgram` is only a small test program with a fixed parent. To run your
-own code on a board, write a class that implements `INodeProgram`. It gets a
+`FixedTreeProgram` is only a small test program with a fixed parent.
+`CoreProgram` runs the real network code of NowTree, and plays the router for a
+root. `CoreLog` keeps what happened in it. The scenarios in
+[SCENARIOS.md](SCENARIOS.md) use it. It has a fast replacement for the encryption,
+`SimCrypto`, which protects nothing. A test can give it the real one instead.
+
+To run your own code on a board, write a class that implements `INodeProgram`. It gets a
 `NodeHost`, which has the radio, the clock, the random numbers and the storage
 of the board, behind the interfaces in `nowtree/Interfaces.h`.
 
 There is also a small command line program, `sim/main.cpp`:
 
 ```
-g++ -std=c++11 -O1 -Isrc -Isim sim/*.cpp src/nowtree/*.cpp -o simulator
+g++ -std=c++11 -O1 -Isrc -Isim sim/*.cpp src/nowtree/*.cpp \
+    src/nowtree/internal/*.cpp -o simulator
 ./simulator 20 1 0.2 results
+./simulator measure
 ```
 
 The arguments are the number of nodes, the seed, the loss from 0 to 1, and a
-folder for the CSV files. The folder must exist.
+folder for the CSV files. The folder must exist. With `measure`, it runs the real
+network code in networks of 10 to 320 nodes, and prints their channel use.
 
 ## What can happen in a run
 
@@ -122,6 +130,8 @@ The model is theory. It was not compared with real boards yet.
 - All boards have the same range. The sending power is ignored.
 - Channels do not disturb each other. On real boards, close channels do.
 - Wi-Fi traffic of the root and of other people does not use air time.
+- The times that a root needs to look for its router, to connect, and to notice
+  that it is gone, are guesses.
 - All clocks run at exactly the same speed, and the programs need no time to
   run.
 - A signal that is too weak to receive does not disturb others.

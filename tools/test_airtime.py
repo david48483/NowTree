@@ -202,6 +202,16 @@ class CodecTest(unittest.TestCase):
         )
 
 
+class SimulationTest(unittest.TestCase):
+    """Compares the formula with the networks that the simulator measured."""
+
+    def test_formula_matches_the_simulation(self):
+        for nodes, round_s, hops, measured in airtime.SIMULATED:
+            with self.subTest(nodes=nodes):
+                formula = airtime.utilization(nodes, hops, round_s) * 100
+                self.assertLess(abs(measured / formula - 1), 0.10)
+
+
 class DocumentTest(unittest.TestCase):
     """Checks that docs/COST.md matches the tool."""
 
