@@ -81,7 +81,7 @@ inline CodecResult write(MessageType type, FrameBuffer& out) {
       return encode(header, message, out);
     }
     case MessageType::Join: {
-      const JoinMessage message = {kParent, 0x2221, 0x34333231, 0x4241};
+      const JoinMessage message = {kParent, 0x2221, 0x34333231, 0x4241, 0x9897969594939291};
       return encode(header, message, out);
     }
     case MessageType::Command: {
@@ -102,7 +102,7 @@ inline CodecResult write(MessageType type, FrameBuffer& out) {
       return encode(header, message, out);
     }
     case MessageType::Assign: {
-      const AssignMessage message = {route(3), 0x5251, 0x7271, 9};
+      const AssignMessage message = {route(3), 0x7271, 9, 0x9897969594939291};
       return encode(header, message, out);
     }
     case MessageType::Beacon: {

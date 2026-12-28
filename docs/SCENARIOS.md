@@ -43,6 +43,7 @@ no extra loss. The last column shows the worst of the 20 runs.
 | 29 | The same with a node at the end of a row, and only boards further up remember it | The number comes down hop by hop | 16.1 s |
 | 30 | A node was off for 24 hours | It returns with its own counter, and nobody has to send a LAST_NUMBER | 5.1 s |
 | 31 | Recorded LAST_NUMBER messages, also for a node that was erased again | None changes a counter | 1,920 messages |
+| 32 | A node restarts, and somebody repeats its recorded commands and ASSIGN messages. Half of the runs with 20% loss | No old command runs, and a new one still does | 1,252,500 messages, new command after 7.3 s |
 
 Notes:
 

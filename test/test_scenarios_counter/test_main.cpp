@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Scenarios about boards that lost their message counter, or were off for long.
+ * @brief Scenarios about boards that lost their message counter, or that start again.
  *
  * The numbers are in docs/SCENARIOS.md.
  */
@@ -251,6 +251,82 @@ void test_recorded_last_numbers_do_nothing() {
               static_cast<unsigned>(injected));
 }
 
+// 32
+void test_recorded_commands_after_a_restart() {
+  size_t injected = 0;
+  double slowest = 0;
+  for (const uint64_t seed : seeds()) {
+    Network net(seed, seed % 2 == 0 ? 0.2 : 0.0);
+    CoreProgramConfig member = Network::nodeConfig();
+    member.settings.groups = group(1);
+    net.add(0, 0, Network::rootConfig());
+    net.addGrid(9, 3, 25.0, 20.0, 5.0, member);
+    // Record what the root sends to node 5: its index, a command, a group command.
+    const NodeIndex node = 5;
+    std::vector<Recorded> recorded;
+    const auto record = [&recorded](const RadioFrame& frame) {
+      const auto type = static_cast<internal::MessageType>(frame.data[4] & 0x1F);
+      if (type == internal::MessageType::Command || type == internal::MessageType::GroupCommand ||
+          type == internal::MessageType::Assign) {
+        recorded.push_back(
+            Recorded{frame, std::vector<uint8_t>(frame.data, frame.data + frame.size)});
+      }
+    };
+    net.logs[node]->tap = record;
+    net.world.routerOn(6);
+    net.world.powerOnAll();
+    net.run(60);
+    // The ASSIGN is older than the commands. An attacker needs it in this order.
+    CHECK_SEED(!recorded.empty(), seed);
+    uint32_t handle = 0;
+    net.logs[0]->program->sendCommand(addressOf(node), {1}, handle);
+    net.logs[0]->program->sendGroupCommand(group(1), {2}, handle);
+    net.run(40);
+    CHECK_SEED(net.logs[node]->commands.size() == 2 && recorded.size() >= 3, seed);
+
+    for (int restart = 0; restart < 5; ++restart) {
+      net.world.powerOff(node);
+      net.run(1);
+      // Also record the answer to this start, for the next one.
+      const std::vector<Recorded> old = recorded;
+      net.logs[node]->tap = record;
+      net.world.powerOn(node);
+      if (restart > 0) {
+        // The best moment for the attack: the node just joined, and the root did
+        // not send it anything yet. An earlier copy would only use up its number.
+        net.runUntil([&] { return !net.core(node).parent().isZero(); }, 60, 0.01);
+      }
+      // The attacker repeats everything all the time.
+      for (int i = 0; i < 1500; ++i) {
+        net.logs[node]->tap = nullptr;
+        for (const Recorded& message : old) {
+          inject(net, node, message);
+          ++injected;
+        }
+        net.logs[node]->tap = record;
+        net.run(0.01);
+      }
+      net.logs[node]->tap = nullptr;
+      CHECK_SEED(net.logs[node]->commands.size() == 2, seed);
+    }
+
+    // New commands still arrive, also right after a start.
+    net.world.powerOff(node);
+    net.run(1);
+    net.world.powerOn(node);
+    net.logs[0]->program->sendGroupCommand(group(1), {3}, handle);
+    const double arrived = net.runUntil([&] { return net.logs[node]->commands.size() == 3; }, 60);
+    CHECK_SEED(arrived >= 0, seed);
+    slowest = std::max(slowest, arrived);
+    CHECK_SEED(net.logs[node]->commands.back().data[0] == 3, seed);
+    net.logs[0]->program->sendCommand(addressOf(node), {4}, handle);
+    net.run(20);
+    CHECK_SEED(net.logs[node]->commands.size() == 4, seed);
+  }
+  std::printf("RESULT 32: %u recorded messages, none ran. A new command ran after %.1f s\n",
+              static_cast<unsigned>(injected), slowest);
+}
+
 }  // namespace
 
 int main() {
@@ -259,5 +335,6 @@ int main() {
   RUN_SCENARIO(test_only_a_far_board_remembers);
   RUN_SCENARIO(test_board_returns_after_a_long_time);
   RUN_SCENARIO(test_recorded_last_numbers_do_nothing);
+  RUN_SCENARIO(test_recorded_commands_after_a_restart);
   return UNITY_END();
 }

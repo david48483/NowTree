@@ -103,6 +103,8 @@ MeshCore::MeshCore(const CoreParts& parts, ICoreEvents& events, IRouterLink* rou
       parentEpoch_(0),
       parentAcks_(),
       parentAckSize_(0),
+      startId_(0),
+      provenRoot_(),
       lastGroupCommand_(0),
       recentCommands_(),
       nextRecent_(0),
@@ -179,6 +181,10 @@ Error MeshCore::begin(const CoreSettings& settings, IRadioListener& listener) {
   channels_ = settings.channel == kAutoChannel ? parts_.radio->allowedChannels()
                                                : static_cast<uint16_t>(1U << settings.channel);
   home_ = parts_.radio->channel();
+  // The random numbers of a board are good only while its radio runs.
+  startId_ = static_cast<uint64_t>(parts_.random->next()) << 32U;
+  startId_ |= parts_.random->next();
+  provenRoot_ = MacAddress();
   loadChannel();
   groups_ = settings.groups;
   roundMs_ = static_cast<uint32_t>(settings.round) * 1000U;

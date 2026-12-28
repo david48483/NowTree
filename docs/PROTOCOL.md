@@ -75,12 +75,12 @@ The total size includes the header and the signature.
 | Type | Number | Kind | Content | Total size |
 |---|---|---|---|---|
 | STATUS | 1 | end-to-end | parent 6, lastGroupCommand 2, data | 39 + data |
-| JOIN | 2 | end-to-end | parent 6, lastGroupCommand 2, groups 4, capabilities 2 | 45 |
+| JOIN | 2 | end-to-end | parent 6, lastGroupCommand 2, groups 4, capabilities 2, startId 8 | 53 |
 | CMD | 3 | end-to-end | hopCount 1, route 6 per hop, commandId 2, data | 34 + 6 per hop + data |
 | CMD_ACK | 4 | end-to-end | commandId 2 | 33 |
 | GROUP_CMD | 5 | end-to-end | commandId 2, data | 33 + data |
 | BETTER_ROOT | 6 | end-to-end | realRoot 1, rootId 6, rootSeq 4, channel 1 | 43 |
-| ASSIGN | 7 | end-to-end | hopCount 1, route 6 per hop, commandId 2, index 2, indexEpoch 1 | 37 + 6 per hop |
+| ASSIGN | 7 | end-to-end | hopCount 1, route 6 per hop, index 2, indexEpoch 1, startId 8 | 43 + 6 per hop |
 | BEACON | 8 | local | see below | 45 + acknowledgement bits |
 | PROBE | 9 | local | nothing | 24 |
 | PROBE_REPLY | 10 | local | like BEACON, without acknowledgement bits | 45 |
@@ -107,6 +107,7 @@ The offsets count from the start of the message. The signature follows the last 
 | 29 | lastGroupCommand | 2 | Like in STATUS |
 | 31 | groups | 4 | Bit n means group n |
 | 35 | capabilities | 2 | Bit 0: accepts messages above 250 bytes. The other bits are 0 |
+| 37 | startId | 8 | Random number that the origin chose at its start |
 
 **CMD**, with H for the number of hops
 
@@ -123,9 +124,9 @@ The offsets count from the start of the message. The signature follows the last 
 |---|---|---|---|
 | 23 | hopCount | 1 | H, 1 to 16 |
 | 24 | route | 6 x H | Like in CMD |
-| 24 + 6H | commandId | 2 | Always 0 in this version |
-| 26 + 6H | index | 2 | 0 to 511 |
-| 28 + 6H | indexEpoch | 1 | 1 to 255. The index is valid only in this epoch |
+| 24 + 6H | index | 2 | 0 to 511 |
+| 26 + 6H | indexEpoch | 1 | 1 to 255. The index is valid only in this epoch |
+| 27 + 6H | startId | 8 | The one from the JOIN |
 
 **CMD_ACK**
 
@@ -263,6 +264,22 @@ same or a lower number. It remembers end-to-end and local messages separately.
 A BEACON arrives directly, but a STATUS that was sent before it can arrive later
 over a longer path.
 
+## Commands after a restart
+
+A node does not save the numbers of the others. So after a restart, a recorded command
+would look new. This prevents it:
+
+1. At each start, the node chooses a random `startId` of 8 bytes. It is in every JOIN.
+2. The root puts it into the ASSIGN, which has the present message number of the root.
+3. The node ignores an ASSIGN with another `startId`. A recorded one is from an earlier
+   start, so it has another one.
+4. The node runs commands only after such an ASSIGN from its present root. From then on it knows
+   a present number of the root, and drops all commands with a lower one.
+
+Until then the node is in the tree, sends its statuses and passes messages on, but it does not
+run or confirm a command. The root sends the command again, as it does after a lost message.
+The same happens when a node gets a root that did not answer it since its start.
+
 ## A node that lost its counter
 
 A node that was only off, for any time, still has its counter. It needs nothing from
@@ -353,6 +370,8 @@ chooses a new `indexEpoch`, and all nodes ask for a new index.
 
 ## Commands
 
+A node runs commands only after an ASSIGN since its start, see "Commands after a restart".
+
 **To one node.** The root writes the whole path into the CMD. The last hop is the
 target. The node runs it and answers with a CMD_ACK. Without an answer, the root
 sends it again with the same `commandId`. The node remembers the last ids, so it
@@ -399,7 +418,8 @@ that never heard it.
 - All nodes share one key. Somebody who reads it from one device can send
   messages in the name of every node.
 - The highest numbers are not saved. After a node restarts, a recorded message
-  can be accepted one time, until the node hears the real sender again.
+  can be accepted one time, until the node hears the real sender again. This is not
+  true for commands. After the root restarts, it can accept a recorded status.
 - A device that lost its flash memory can use some of its old numbers again, before a
   neighbor tells it the last one, or if no neighbor remembers it. The random start makes
   this very unlikely.

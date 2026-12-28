@@ -51,7 +51,9 @@ boards run on battery.
 **A recorded message can work again in these cases:**
 
 - A board forgets the message numbers when it restarts. After that, an old message of
-  another board can be accepted one time, until the board hears a newer one.
+  another board can be accepted one time, until the board hears a newer one. For example, the
+  root can get an old status. A node does not run an old command, because it first
+  waits for an answer of the root to a random number.
 - The same happens at the root after `forgetNode()`.
 - Somebody can stop a message on its way and deliver it later, if no newer message of the
   same sender arrived.

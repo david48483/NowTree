@@ -52,7 +52,7 @@ enum class MessageType : uint8_t {
   Status = 1,        ///< A node reports its status to the root.
   Join = 2,          ///< A node asks the root to add it.
   Command = 3,       ///< The root sends data to one node.
-  CommandAck = 4,    ///< A node confirms a Command or an Assign.
+  CommandAck = 4,    ///< A node confirms a Command.
   GroupCommand = 5,  ///< The root sends data to groups.
   BetterRoot = 6,    ///< A node tells a leader about a better root.
   Assign = 7,        ///< The root gives a node its index.
@@ -143,6 +143,7 @@ struct JoinMessage {
   uint16_t lastGroupCommand;  ///< Id of the last group command that the origin ran.
   uint32_t groups;            ///< Groups of the origin. Bit n means group n.
   uint16_t capabilities;      ///< What the origin supports. The codec does not check it.
+  uint64_t startId;           ///< Random number that the origin chose at its start.
 };
 
 /**
@@ -168,9 +169,9 @@ struct CommandMessage {
  */
 struct AssignMessage {
   Route route;         ///< Path to the target.
-  uint16_t commandId;  ///< Id for the acknowledgement, like in CommandMessage.
   uint16_t index;      ///< Index of the target in the acknowledgement bits.
   uint8_t indexEpoch;  ///< The index is valid only while the root uses this epoch.
+  uint64_t startId;    ///< The one from the JOIN. It shows the target that this answer is new.
 };
 
 /**

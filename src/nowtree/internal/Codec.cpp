@@ -73,7 +73,7 @@ bool findLayout(uint8_t type, Layout& layout) {
       layout = Layout{endToEnd, kStatusFixedBytes, kMaxFrameBytesV2};
       return true;
     case MessageType::Join:
-      layout = fixedLayout(endToEnd, 14);
+      layout = fixedLayout(endToEnd, 22);
       return true;
     case MessageType::Command:
       layout = Layout{endToEnd, 3, kMaxFrameBytesV1};
@@ -89,7 +89,7 @@ bool findLayout(uint8_t type, Layout& layout) {
       return true;
     case MessageType::Assign:
       layout =
-          Layout{endToEnd, 6, kEndToEndHeaderBytes + 6 + kMaxRouteHops * kMacBytes + kTagBytes};
+          Layout{endToEnd, 12, kEndToEndHeaderBytes + 12 + kMaxRouteHops * kMacBytes + kTagBytes};
       return true;
     case MessageType::Beacon:
       layout = Layout{local, kBeaconFixedBytes,
@@ -455,6 +455,7 @@ CodecResult decode(const uint8_t* frame, size_t size, JoinMessage& message) {
   message.lastGroupCommand = reader.u16();
   message.groups = reader.u32();
   message.capabilities = reader.u16();
+  message.startId = reader.u64();
   return CodecResult::Ok;
 }
 
@@ -492,9 +493,9 @@ CodecResult decode(const uint8_t* frame, size_t size, AssignMessage& message) {
   if (!readRoute(reader, found.route)) {
     return CodecResult::InvalidField;
   }
-  found.commandId = reader.u16();
   found.index = reader.u16();
   found.indexEpoch = reader.u8();
+  found.startId = reader.u64();
   if (!reader.ok()) {
     return CodecResult::TooShort;
   }
@@ -659,6 +660,7 @@ CodecResult encode(const EndToEndHeader& header, const JoinMessage& message, Fra
   writer.u16(message.lastGroupCommand);
   writer.u32(message.groups);
   writer.u16(message.capabilities);
+  writer.u64(message.startId);
   return finish(writer, kMaxFrameBytesV1, out);
 }
 
@@ -688,9 +690,9 @@ CodecResult encode(const EndToEndHeader& header, const AssignMessage& message, F
   ByteWriter writer(out.data, out.capacity);
   writeHeader(writer, MessageType::Assign, header);
   writeRoute(writer, message.route);
-  writer.u16(message.commandId);
   writer.u16(message.index);
   writer.u8(message.indexEpoch);
+  writer.u64(message.startId);
   return finish(writer, kMaxFrameBytesV1, out);
 }
 

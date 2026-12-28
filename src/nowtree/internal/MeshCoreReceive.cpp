@@ -537,6 +537,9 @@ void MeshCore::onRouted(const RadioFrame& frame, const FrameInfo& info, const ui
     onAssign(assign, now);
     return;
   }
+  if (provenRoot_ != info.origin) {
+    return;  // It can be a recorded one. The root sends a new one again.
+  }
   // A direct copy of a group command has the groups in its destination. The
   // last hop of the route already names this node.
   GroupMask groups = kNoGroups;
@@ -547,6 +550,13 @@ void MeshCore::onRouted(const RadioFrame& frame, const FrameInfo& info, const ui
 }
 
 void MeshCore::onAssign(const AssignMessage& message, uint64_t now) {
+  if (message.startId != startId_) {
+    ++stats_.rejectedFrames;  // The answer to a JOIN from before our start, or a recorded one.
+    return;
+  }
+  // Its message number is new too. From now on, the replay guard knows a present
+  // number of this root, and drops all commands from before.
+  provenRoot_ = tree_.root().id;
   hasIndex_ = true;
   index_ = message.index;
   indexEpoch_ = message.indexEpoch;
@@ -572,7 +582,9 @@ void MeshCore::onGroupCommand(const RadioFrame& frame, const uint8_t* plain, uin
   if (tree_.leads() || !tree_.root().real || header.origin != tree_.root().id) {
     return;
   }
-  if ((groups & groups_) != 0) {
+  // Without an answer of the root since our start, it can be a recorded one. The
+  // root sees that we did not run it, and sends a direct copy.
+  if ((groups & groups_) != 0 && provenRoot_ == header.origin) {
     static_cast<void>(runCommand(command.commandId, groups, command.data, command.dataSize));
   }
   if (!branches_.needs(groups, now)) {

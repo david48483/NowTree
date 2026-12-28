@@ -61,6 +61,7 @@ void MeshCore::receiveAsRoot(const EndToEndHeader& header, MessageType type, con
   if (!isStatus) {
     registry_.setGroups(index, join.groups);
     node.needsAssign = true;
+    node.startId = join.startId;
     // The node starts with 0 after the ASSIGN. So 1 means "nothing arrived yet".
     node.statusBit = true;
     return;
@@ -268,6 +269,7 @@ bool MeshCore::sendAssign() {
     }
     message.index = static_cast<uint16_t>(nextAssign_);
     message.indexEpoch = registry_.epoch();
+    message.startId = node.startId;
     EndToEndHeader header = EndToEndHeader();
     FrameBuffer frame = sendBuffer();
     return makeHeader(node.id, header) && encode(header, message, frame) == CodecResult::Ok &&

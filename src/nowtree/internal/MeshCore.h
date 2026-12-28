@@ -529,7 +529,7 @@ class MeshCore {
   bool runCommand(uint16_t commandId, GroupMask groups, const uint8_t* data, size_t size);
 
   /**
-   * @brief Uses an index from the root.
+   * @brief Uses an index from the root, if it answers a JOIN since our start.
    * @param message  The ASSIGN.
    * @param now      The time.
    */
@@ -948,6 +948,8 @@ class MeshCore {
   uint8_t parentEpoch_;               ///< Epoch in the last BEACON of the parent.
   uint8_t parentAcks_[kMaxAckBytes];  ///< Acknowledgement bits in that BEACON.
   size_t parentAckSize_;              ///< Number of bytes in parentAcks_.
+  uint64_t startId_;                  ///< Random number of this start. It goes into each JOIN.
+  MacAddress provenRoot_;             ///< The last root that answered it. Only it can command us.
   uint16_t lastGroupCommand_;         ///< Last group command that we ran.
   uint16_t recentCommands_[8];        ///< Ids of the last commands that we ran. 0 is empty.
   size_t nextRecent_;                 ///< Place of the next one.

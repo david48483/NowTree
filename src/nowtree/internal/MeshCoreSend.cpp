@@ -379,6 +379,7 @@ void MeshCore::queueJoin() {
   message.parent = tree_.parent();
   message.lastGroupCommand = lastGroupCommand_;
   message.groups = groups_;
+  message.startId = startId_;
   message.capabilities =
       settings_.largeMessages ? kCapabilityLargeMessages : static_cast<uint16_t>(0);
   EndToEndHeader header = EndToEndHeader();
