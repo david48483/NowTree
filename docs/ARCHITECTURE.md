@@ -142,7 +142,8 @@ All differences are in `src/nowtree/platform`:
 | `test/test_core` | `MeshCore` in small networks | Computer |
 | `test/test_runtime` | Tasks and queues, also with a tool that finds mistakes between tasks | Computer |
 | `test/test_scenarios_*` | Whole networks, each with 20 seeds, see [SCENARIOS.md](SCENARIOS.md) | Simulator |
-| `test/test_board` | Key, encryption, flash memory, 100 starts | A real board. Nobody ran it yet |
+| `test/test_board` | Key, encryption, flash memory, 100 starts | A real board. No result is recorded yet |
+| `tools/bench` | A network of real boards, see [BOARD_TESTS.md](BOARD_TESTS.md) | Real boards and a computer |
 
 If a test does not agree with a page in `docs`, find out which one is wrong. Do not change
 a test only to make it pass.

@@ -1,8 +1,8 @@
 # Security
 
 This page tells what the encryption of NowTree protects, what it does not protect,
-and how to report a problem. Nobody outside the project has checked the code yet, and
-no real board has run it.
+and how to report a problem. Nobody outside the project has checked the code yet.
+Real boards ran it only in [short tests](docs/BOARD_TESTS.md), and nobody attacked them in these tests.
 
 ## Report a problem
 

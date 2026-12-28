@@ -5,7 +5,7 @@ These tests run whole networks with the real network code in the
 other places, other losses and other random times. A scenario passes only if all
 20 runs pass.
 
-**These are results of a simulation.** No real board was used yet.
+**These are results of a simulation.** For real boards, see [BOARD_TESTS.md](BOARD_TESTS.md).
 
 Without another note, a network has a root and 19 nodes, a round of 5 seconds and
 no extra loss. The last column shows the worst of the 20 runs.
