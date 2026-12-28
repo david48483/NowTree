@@ -45,8 +45,11 @@ class Root {
   /// Calls end().
   ~Root();
 
+  // A running object cannot be copied or moved, because the radio points to it.
   Root(const Root&) = delete;
   Root& operator=(const Root&) = delete;
+  Root(Root&&) = delete;
+  Root& operator=(Root&&) = delete;
 
   /**
    * @brief Starts the root.

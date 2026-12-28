@@ -34,7 +34,9 @@ ConfigCheck wrong(const char* field, const char* message) {
  * @param highest  The highest good value.
  * @return true if the value is good.
  */
-bool inRange(long value, long lowest, long highest) { return value >= lowest && value <= highest; }
+bool inRange(long value, long lowest, long highest) {
+  return value >= lowest && value <= highest;
+}
 
 /**
  * @brief Tells if a text can be a country code.

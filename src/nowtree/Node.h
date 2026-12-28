@@ -45,8 +45,11 @@ class Node {
   /// Calls end().
   ~Node();
 
+  // A running object cannot be copied or moved, because the radio points to it.
   Node(const Node&) = delete;
   Node& operator=(const Node&) = delete;
+  Node(Node&&) = delete;
+  Node& operator=(Node&&) = delete;
 
   /**
    * @brief Starts the node.

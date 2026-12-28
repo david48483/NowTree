@@ -49,28 +49,28 @@ void expectWrong(const Config& config, const char* field, int line) {
 }  // namespace
 
 // Sets one setting in an otherwise good config and checks the result.
-#define GOOD(Config, setting, value)    \
-  do {                                  \
-    Config config = minimal<Config>();  \
-    config.setting = value;             \
-    expectGood(config, __LINE__);       \
+#define GOOD(Config, setting, value)   \
+  do {                                 \
+    Config config = minimal<Config>(); \
+    config.setting = value;            \
+    expectGood(config, __LINE__);      \
   } while (0)
-#define WRONG(Config, setting, value)           \
-  do {                                          \
-    Config config = minimal<Config>();          \
-    config.setting = value;                     \
-    expectWrong(config, #setting, __LINE__);    \
+#define WRONG(Config, setting, value)        \
+  do {                                       \
+    Config config = minimal<Config>();       \
+    config.setting = value;                  \
+    expectWrong(config, #setting, __LINE__); \
   } while (0)
 // The same for a setting that nodes and roots share.
-#define GOOD_BOTH(setting, value)      \
-  do {                                 \
-    GOOD(NodeConfig, setting, value);  \
-    GOOD(RootConfig, setting, value);  \
+#define GOOD_BOTH(setting, value)     \
+  do {                                \
+    GOOD(NodeConfig, setting, value); \
+    GOOD(RootConfig, setting, value); \
   } while (0)
-#define WRONG_BOTH(setting, value)      \
-  do {                                  \
-    WRONG(NodeConfig, setting, value);  \
-    WRONG(RootConfig, setting, value);  \
+#define WRONG_BOTH(setting, value)     \
+  do {                                 \
+    WRONG(NodeConfig, setting, value); \
+    WRONG(RootConfig, setting, value); \
   } while (0)
 
 void test_only_name_and_password_are_required() {
