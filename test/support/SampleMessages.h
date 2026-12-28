@@ -26,7 +26,7 @@ constexpr MessageType kAllTypes[] = {
     MessageType::Status,     MessageType::Join,         MessageType::Command,
     MessageType::CommandAck, MessageType::GroupCommand, MessageType::BetterRoot,
     MessageType::Assign,     MessageType::Beacon,       MessageType::Probe,
-    MessageType::ProbeReply, MessageType::ChannelMove,
+    MessageType::ProbeReply, MessageType::ChannelMove,  MessageType::LastNumber,
 };
 constexpr size_t kTypeCount = sizeof(kAllTypes) / sizeof(kAllTypes[0]);
 
@@ -81,7 +81,7 @@ inline CodecResult write(MessageType type, FrameBuffer& out) {
       return encode(header, message, out);
     }
     case MessageType::Join: {
-      const JoinMessage message = {kParent, 0x2221, 0x34333231, 0x4241};
+      const JoinMessage message = {kParent, 0x2221, 0x34333231, 0x4241, 0x9897969594939291};
       return encode(header, message, out);
     }
     case MessageType::Command: {
@@ -102,7 +102,7 @@ inline CodecResult write(MessageType type, FrameBuffer& out) {
       return encode(header, message, out);
     }
     case MessageType::Assign: {
-      const AssignMessage message = {route(3), 0x5251, 0x7271, 9};
+      const AssignMessage message = {route(3), 0x7271, 9, 0x9897969594939291};
       return encode(header, message, out);
     }
     case MessageType::Beacon: {
@@ -118,6 +118,10 @@ inline CodecResult write(MessageType type, FrameBuffer& out) {
       return encodeProbeReply(local, beacon(), out);
     case MessageType::ChannelMove: {
       const ChannelMoveMessage message = {13, 0x84838281, 3000};
+      return encode(local, message, out);
+    }
+    case MessageType::LastNumber: {
+      const LastNumberMessage message = {kParent, 0x34333231, 0x84838281};
       return encode(local, message, out);
     }
     default:
@@ -193,6 +197,11 @@ inline CodecResult rewrite(const uint8_t* frame, size_t size, FrameBuffer& out) 
       return encode(local, ProbeMessage(), out);
     case MessageType::ChannelMove: {
       ChannelMoveMessage message = ChannelMoveMessage();
+      result = decode(frame, size, message);
+      return result == CodecResult::Ok ? encode(local, message, out) : result;
+    }
+    case MessageType::LastNumber: {
+      LastNumberMessage message = LastNumberMessage();
       result = decode(frame, size, message);
       return result == CodecResult::Ok ? encode(local, message, out) : result;
     }

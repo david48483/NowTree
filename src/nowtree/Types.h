@@ -339,7 +339,8 @@ enum class DiagnosticReason : uint8_t {
   /// The message is fake or damaged. Its tag is wrong.
   WrongTag,
   /// The message counter is old. Someone repeats an old message, or the saved
-  /// data of the board was erased. For the second case, see Root::forgetNode().
+  /// data of the board was erased. In the second case, the board soon gets its
+  /// last number from a neighbor.
   OldCounter,
   /// There is no room for another node. See RootConfig::maxNodes.
   TableFull,

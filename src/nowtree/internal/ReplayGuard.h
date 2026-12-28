@@ -76,9 +76,27 @@ class ReplayGuard {
   ReplayResult accept(const MacAddress& sender, MessageScope scope, uint32_t counter);
 
   /**
+   * @brief Gives the highest number of a sender, of both kinds of messages.
+   * @param sender  The node.
+   * @return The number, or 0 if the sender is unknown.
+   */
+  uint32_t highest(const MacAddress& sender) const;
+
+  /**
+   * @brief Uses what another board knows about the end-to-end messages of a sender.
+   *
+   * It only makes this guard stricter, never weaker. It does nothing if there
+   * is no room for the sender.
+   *
+   * @param sender   The node.
+   * @param counter  End-to-end messages up to this number are old.
+   */
+  void raise(const MacAddress& sender, uint32_t counter);
+
+  /**
    * @brief Forgets one sender.
    *
-   * This is for a node that lost its storage and counts from the start again.
+   * This is for a node that was removed.
    *
    * @param sender  The node to forget.
    * @return true if the node was known.
@@ -106,7 +124,14 @@ class ReplayGuard {
    * @param sender  The node to find.
    * @return Its entry, or null if it is unknown.
    */
-  Entry* find(const MacAddress& sender);
+  Entry* find(const MacAddress& sender) const;
+
+  /**
+   * @brief Finds a sender, or adds it.
+   * @param sender  The node.
+   * @return Its entry, or null if there is no room.
+   */
+  Entry* findOrAdd(const MacAddress& sender);
 
   Entry* entries_;   ///< Known senders come first, in no special order.
   size_t capacity_;  ///< Number of entries in memory.

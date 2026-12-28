@@ -110,7 +110,7 @@ The library uses the NVS namespace `nowtree`.
 | Name | Content | If it is lost |
 |---|---|---|
 | `netkeys` | The network id, the key, and a check value for the name and password | The next start is slower |
-| `counter` | The end of the reserved message numbers | A new random number. Other boards may drop the messages, see [SECURITY.md](../SECURITY.md) |
+| `counter` | The end of the reserved message numbers | A new random number. If it is too low, a neighbor tells the board its last one, see [PROTOCOL.md](PROTOCOL.md) |
 | `channel` | The last channel | The next search starts on another channel |
 | `nodes`, `nodes00` and so on | Root only: the index and the groups of each node | A new epoch, and all nodes ask for a new index |
 

@@ -34,15 +34,9 @@ ReplayResult ReplayGuard::accept(const MacAddress& sender, MessageScope scope, u
   if (counter == 0) {
     return ReplayResult::Replayed;
   }
-  Entry* entry = find(sender);
+  Entry* entry = findOrAdd(sender);
   if (entry == nullptr) {
-    if (count_ == capacity_) {
-      return ReplayResult::TableFull;
-    }
-    entry = &entries_[count_];
-    ++count_;
-    *entry = Entry();
-    entry->sender = sender;
+    return ReplayResult::TableFull;
   }
   uint32_t& highest =
       scope == MessageScope::EndToEnd ? entry->highestEndToEnd : entry->highestLocal;
@@ -51,6 +45,22 @@ ReplayResult ReplayGuard::accept(const MacAddress& sender, MessageScope scope, u
   }
   highest = counter;
   return ReplayResult::Fresh;
+}
+
+uint32_t ReplayGuard::highest(const MacAddress& sender) const {
+  const Entry* entry = find(sender);
+  if (entry == nullptr) {
+    return 0;
+  }
+  return entry->highestLocal > entry->highestEndToEnd ? entry->highestLocal
+                                                      : entry->highestEndToEnd;
+}
+
+void ReplayGuard::raise(const MacAddress& sender, uint32_t counter) {
+  Entry* entry = findOrAdd(sender);
+  if (entry != nullptr && counter > entry->highestEndToEnd) {
+    entry->highestEndToEnd = counter;
+  }
 }
 
 bool ReplayGuard::forget(const MacAddress& sender) {
@@ -63,7 +73,18 @@ bool ReplayGuard::forget(const MacAddress& sender) {
   return true;
 }
 
-ReplayGuard::Entry* ReplayGuard::find(const MacAddress& sender) {
+ReplayGuard::Entry* ReplayGuard::findOrAdd(const MacAddress& sender) {
+  Entry* entry = find(sender);
+  if (entry == nullptr && count_ < capacity_) {
+    entry = &entries_[count_];
+    ++count_;
+    *entry = Entry();
+    entry->sender = sender;
+  }
+  return entry;
+}
+
+ReplayGuard::Entry* ReplayGuard::find(const MacAddress& sender) const {
   for (size_t i = 0; i < count_; ++i) {
     if (entries_[i].sender == sender) {
       return &entries_[i];

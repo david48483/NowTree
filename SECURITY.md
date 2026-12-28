@@ -51,7 +51,9 @@ boards run on battery.
 **A recorded message can work again in these cases:**
 
 - A board forgets the message numbers when it restarts. After that, an old message of
-  another board can be accepted one time, until the board hears a newer one.
+  another board can be accepted one time, until the board hears a newer one. For example, the
+  root can get an old status. A node does not run an old command, because it first
+  waits for an answer of the root to a random number.
 - The same happens at the root after `forgetNode()`.
 - Somebody can stop a message on its way and deliver it later, if no newer message of the
   same sender arrived.
@@ -85,8 +87,12 @@ RootMqtt does not use one by default.
 ## When the flash memory of a node was erased
 
 The node starts with a new random message number. If it is lower than the old one, the other
-boards drop its messages, and report `OldCounter`. Call `forgetNode()` at the root, and
-restart the neighbors of the node and the boards on its way to the root. If you do not know why the memory was erased, change the
-password instead.
+boards drop its messages, but a neighbor tells the node its last number. Then the node goes above it and
+joins again, without your help. Recorded answers do not work, because each answer names
+a new message of the node.
+
+A node that was only off still has its number, also after a long time.
+
+If you do not know why the memory was erased, change the password.
 
 The details are in [PROTOCOL.md](docs/PROTOCOL.md).

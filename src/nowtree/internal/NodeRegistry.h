@@ -28,6 +28,7 @@ struct RegistryEntry {
   MacAddress parent;          ///< Its parent, or zero if it is not known.
   GroupMask groups;           ///< Its groups.
   uint64_t heardMs;           ///< Time of its last message.
+  uint64_t startId;           ///< From its last JOIN. The ASSIGN gives it back.
   uint16_t lastGroupCommand;  ///< Last group command that it ran.
   bool heard;                 ///< True if it was heard since the root started.
   bool online;                ///< True if it reports.

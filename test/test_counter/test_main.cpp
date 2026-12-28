@@ -167,6 +167,52 @@ static void test_counter_stops_at_the_end() {
   assertError(Error::CryptoFailed, counter.begin());
 }
 
+static void test_skips_the_numbers_from_before_a_loss() {
+  MemoryStorage storage;
+  startRandom.value = 1000;
+  MessageCounter counter(storage, startRandom);
+  bool skipped = true;
+  assertError(Error::NotRunning, counter.skipPast(5000, skipped));
+  assertError(Error::Ok, counter.begin());
+  uint32_t first = 0;
+  assertError(Error::Ok, counter.next(first));
+  TEST_ASSERT_TRUE(counter.isRecent(first));
+  TEST_ASSERT_FALSE(counter.isRecent(first - 1));
+  TEST_ASSERT_FALSE(counter.isRecent(first + 1));
+
+  // It never goes back, and a number that leaves too few free ones is refused.
+  assertError(Error::Ok, counter.skipPast(first, skipped));
+  TEST_ASSERT_FALSE(skipped);
+  assertError(Error::CryptoFailed, counter.skipPast(kMaxSkipPast + 1, skipped));
+  TEST_ASSERT_FALSE(skipped);
+
+  // After a failed write, the old numbers go on.
+  storage.nextWrite = MemoryStorage::NextWrite::LostBefore;
+  assertError(Error::StorageFailed, counter.skipPast(5000, skipped));
+  TEST_ASSERT_FALSE(skipped);
+  uint32_t value = 0;
+  assertError(Error::Ok, counter.next(value));
+  TEST_ASSERT_EQUAL_UINT32(first + 1, value);
+
+  assertError(Error::Ok, counter.skipPast(5000, skipped));
+  TEST_ASSERT_TRUE(skipped);
+  TEST_ASSERT_FALSE(counter.isRecent(first));
+  assertError(Error::Ok, counter.next(value));
+  TEST_ASSERT_TRUE(value > 5000 + kNumbersAfterLoss && value <= 5000 + 2 * kNumbersAfterLoss);
+  TEST_ASSERT_TRUE(counter.isRecent(value));
+
+  // The new place survives a restart.
+  MessageCounter restarted(storage, startRandom);
+  assertError(Error::Ok, restarted.begin());
+  uint32_t later = 0;
+  assertError(Error::Ok, restarted.next(later));
+  TEST_ASSERT_TRUE(later > value);
+
+  assertError(Error::Ok, restarted.skipPast(kMaxSkipPast, skipped));
+  TEST_ASSERT_TRUE(skipped);
+  assertError(Error::Ok, restarted.next(later));
+}
+
 static const MacAddress kA = {{1, 0, 0, 0, 0, 1}};
 static const MacAddress kB = {{1, 0, 0, 0, 0, 2}};
 static const MacAddress kC = {{1, 0, 0, 0, 0, 3}};
@@ -196,6 +242,23 @@ static void test_late_status_after_a_beacon_is_accepted() {
   assertReplay(ReplayResult::Fresh, guard.accept(kA, MessageScope::EndToEnd, 10));
   assertReplay(ReplayResult::Replayed, guard.accept(kA, MessageScope::EndToEnd, 10));
   assertReplay(ReplayResult::Replayed, guard.accept(kA, MessageScope::Local, 11));
+}
+
+static void test_news_makes_the_guard_only_stricter() {
+  ReplayGuard guard;
+  guard.begin(1);
+  TEST_ASSERT_EQUAL_UINT32(0, guard.highest(kA));
+  guard.accept(kA, MessageScope::Local, 20);
+  guard.accept(kA, MessageScope::EndToEnd, 10);
+  TEST_ASSERT_EQUAL_UINT32(20, guard.highest(kA));
+  guard.raise(kA, 5);
+  assertReplay(ReplayResult::Replayed, guard.accept(kA, MessageScope::EndToEnd, 10));
+  guard.raise(kA, 30);
+  TEST_ASSERT_EQUAL_UINT32(30, guard.highest(kA));
+  assertReplay(ReplayResult::Replayed, guard.accept(kA, MessageScope::EndToEnd, 30));
+  assertReplay(ReplayResult::Fresh, guard.accept(kA, MessageScope::Local, 21));
+  guard.raise(kB, 5);  // There is no room.
+  TEST_ASSERT_EQUAL_UINT32(0, guard.highest(kB));
 }
 
 static void test_full_table_keeps_known_senders() {
@@ -229,6 +292,8 @@ int main() {
   RUN_TEST(test_counter_stops_at_the_end);
   RUN_TEST(test_old_messages_are_rejected);
   RUN_TEST(test_late_status_after_a_beacon_is_accepted);
+  RUN_TEST(test_skips_the_numbers_from_before_a_loss);
+  RUN_TEST(test_news_makes_the_guard_only_stricter);
   RUN_TEST(test_full_table_keeps_known_senders);
   return UNITY_END();
 }

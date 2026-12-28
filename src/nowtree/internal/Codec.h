@@ -216,6 +216,15 @@ CodecResult decode(const uint8_t* frame, size_t size, BeaconMessage& message);
  */
 CodecResult decode(const uint8_t* frame, size_t size, ChannelMoveMessage& message);
 
+/**
+ * @brief Reads a LAST_NUMBER message.
+ * @param frame         Decrypted message.
+ * @param size          Size of the message in bytes.
+ * @param[out] message  The content.
+ * @return See the group description.
+ */
+CodecResult decode(const uint8_t* frame, size_t size, LastNumberMessage& message);
+
 /** @} */
 
 /**
@@ -347,6 +356,15 @@ CodecResult encode(const LocalHeader& header, const ProbeMessage& message, Frame
  * @return See the group description.
  */
 CodecResult encode(const LocalHeader& header, const ChannelMoveMessage& message, FrameBuffer& out);
+
+/**
+ * @brief Writes a LAST_NUMBER message.
+ * @param header   Header fields.
+ * @param message  The content.
+ * @param[in,out] out  Where to write.
+ * @return See the group description.
+ */
+CodecResult encode(const LocalHeader& header, const LastNumberMessage& message, FrameBuffer& out);
 
 /** @} */
 
