@@ -12,9 +12,10 @@ on:
 permissions:
   contents: read
 
-# A new push stops the older run of the same branch.
+# A new push stops the older run of the same branch. A manual run on another
+# machine does not count.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ inputs.runner }}
   cancel-in-progress: true
 
 env:
@@ -102,6 +103,11 @@ jobs:
             python3 -m venv ~/.nowtree-venv
             echo "$HOME/.nowtree-venv/bin" >> "$GITHUB_PATH"
             export PATH="$HOME/.nowtree-venv/bin:$PATH"
+            # Core 2 and core 3 use different versions of the same tools, so they
+            # cannot share a folder. Core 3 stays in the default folder.
+            if [[ "${{ matrix.core }}" == core2 ]]; then
+              echo "PLATFORMIO_CORE_DIR=$HOME/.platformio-core2" >> "$GITHUB_ENV"
+            fi
           fi
           pip install platformio==$PLATFORMIO_VERSION
       - name: Build every example for every board
