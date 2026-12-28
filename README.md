@@ -4,7 +4,7 @@ A network library for short messages between ESP32 boards, over ESP-NOW.
 
 Each board reports a short status every few seconds. One board, the **root**, collects all of them. It can send commands to one board or to a group, and it can connect to your router. The boards find each other, build a tree and repair it without your help.
 
-> **This library is in early development.** There is no release yet. Networks of up to 6 real boards passed short tests, with the ESP32 and the ESP32-S3. The ESP32-C3, a real home router, a power failure and a run of many hours were not tested on hardware yet.
+> **This library is in early development.** Networks of up to 6 real boards passed short tests, with the ESP32 and the ESP32-S3. The ESP32-C3, a real home router, a power failure and a run of many hours were not tested on hardware yet.
 
 ## Is it for you?
 
@@ -28,7 +28,7 @@ You need two boards from the table below, and the ESP32 package for Arduino.
 
 **1. Get the library.** It is not in the library managers yet.
 
-- Arduino IDE: download this repository as a ZIP file. Then choose **Sketch > Include Library > Add .ZIP Library**.
+- Arduino IDE: open the [newest release](https://github.com/david48483/NowTree/releases/latest) and download **Source code (zip)**. Then choose **Sketch > Include Library > Add .ZIP Library**.
 - PlatformIO: use this `platformio.ini`, with the name of your board. The programs below go in `src/main.cpp`.
 
   ```ini
@@ -37,7 +37,7 @@ You need two boards from the table below, and the ESP32 package for Arduino.
   board = esp32-c3-devkitm-1
   framework = arduino
   monitor_speed = 115200
-  lib_deps = https://github.com/david48483/NowTree.git
+  lib_deps = https://github.com/david48483/NowTree.git#0.1.0
   ```
 
 **2. Upload the root** to one board. Change the password first.
