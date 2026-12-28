@@ -25,8 +25,8 @@ LOGS = PROJECT / "bench-logs"
 
 BAUD = 115200
 # USB chips on ESP32 boards: Espressif itself, CP210x, CH340 and CH9102, FTDI.
-USB_VENDORS = {0x303A, 0x10C4, 0x1A86, 0x0403}
-CP210X = 0x10C4
+ESPRESSIF = 0x303A
+USB_VENDORS = {ESPRESSIF, 0x10C4, 0x1A86, 0x0403}
 
 ROUND_S = 5
 # A status is fresh if it is younger than 3 rounds. Then the root also calls a node online.
@@ -842,7 +842,8 @@ def upload(info, core, run=subprocess.run):
         environment["PLATFORMIO_CORE_DIR"] = str(Path.home() / ".platformio-core2")
         environment["PLATFORMIO_BUILD_DIR"] = str(PROJECT / ".pio" / "build-core2")
     # Only the board itself knows its chip. A wrong guess fails before anything is written.
-    chips = ["esp32s3", "esp32c3"] if info.vid == CP210X else ["esp32c3", "esp32s3"]
+    # Only the C3 and the S3 have a USB port of their own.
+    chips = ["esp32c3", "esp32s3"] if info.vid == ESPRESSIF else ["esp32", "esp32s3", "esp32c3"]
     for chip in chips:
         print(f"{info.device}: building for {chip} and writing. The first time takes minutes.")
         result = run([*platformio(), "run", "-e", f"bench-{chip}-core{core}", "-t", "upload",

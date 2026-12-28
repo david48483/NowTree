@@ -329,6 +329,9 @@ class Tests(unittest.TestCase):
         info = SimpleNamespace(device="COM3", vid=0x303A)
         self.assertTrue(tool.upload(info, 3, run))
         self.assertEqual(["bench-esp32c3-core3", "bench-esp32s3-core3"], calls)
+        calls.clear()
+        self.assertTrue(tool.upload(SimpleNamespace(device="COM4", vid=0x10C4), 3, run))
+        self.assertEqual(["bench-esp32-core3", "bench-esp32s3-core3"], calls)
 
 
 if __name__ == "__main__":

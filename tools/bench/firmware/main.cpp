@@ -61,11 +61,17 @@ struct BenchStatus {
 
 // Some boards have a USB chip, which is connected to the serial pins. Others use the
 // USB port of the ESP32. The program writes to both, so it does not need to know.
-#if !ARDUINO_USB_CDC_ON_BOOT || !ARDUINO_USB_MODE
-#error "Build this program with the bench- environments of platformio.ini."
-#endif
+#if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
+#define BENCH_HAS_USB 1
 HWCDC& usbPort = Serial;
 HardwareSerial& pinPort = Serial0;
+#elif CONFIG_IDF_TARGET_ESP32
+// This chip has no USB port of its own, so all its boards have a USB chip.
+#define BENCH_HAS_USB 0
+HardwareSerial& pinPort = Serial;
+#else
+#error "Build this program with the bench- environments of platformio.ini."
+#endif
 
 SemaphoreHandle_t printMutex = nullptr;
 
@@ -83,7 +89,9 @@ void print(const char* format, ...) {
   size = size > sizeof(line) - 2 ? sizeof(line) - 2 : size;
   line[size++] = '\n';
   pinPort.write(reinterpret_cast<const uint8_t*>(line), size);
+#if BENCH_HAS_USB
   usbPort.write(reinterpret_cast<const uint8_t*>(line), size);
+#endif
   xSemaphoreGive(printMutex);
 }
 
@@ -558,11 +566,13 @@ void setup() {
   printMutex = xSemaphoreCreateMutex();
   pinPort.setRxBufferSize(1024);
   pinPort.begin(115200);
+#if BENCH_HAS_USB
   usbPort.setRxBufferSize(1024);
   usbPort.setTxBufferSize(2048);
   usbPort.begin();
   // Without a computer on this port, a line must not stop the program for long.
   usbPort.setTxTimeoutMs(10);
+#endif
   loadSettings();
   setCpuFrequencyMhz(settings.mhz);
   settings.mhz = getCpuFrequencyMhz();
@@ -574,12 +584,14 @@ void setup() {
 
 void loop() {
   static String pinLine;
-  static String usbLine;
   static uint32_t lastReport = 0;
   static uint32_t lastStatus = 0;
   static uint32_t lastCommandMs = 0;
   readPort(pinPort, pinLine);
+#if BENCH_HAS_USB
+  static String usbLine;
   readPort(usbPort, usbLine);
+#endif
   readNetwork();
   const uint32_t now = millis();
   if (isNode && (statusNumber == 0 || now - lastStatus >= kStatusMs)) {

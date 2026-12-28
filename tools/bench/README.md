@@ -1,6 +1,6 @@
 # Test a network of real boards
 
-This tool tests two or more ESP32-C3 and ESP32-S3 boards from one computer. It puts one test program on all boards, tells each board what to be, and prints `PASS` or `FAIL`.
+This tool tests two or more ESP32, ESP32-C3 and ESP32-S3 boards from one computer. It puts one test program on all boards, tells each board what to be, and prints `PASS` or `FAIL`.
 
 You need PlatformIO, and one USB cable for each board. The boards can be close to each other.
 
