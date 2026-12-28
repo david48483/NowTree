@@ -281,6 +281,10 @@ class Tests(unittest.TestCase):
     def test_memory(self):
         self.assertTrue(self.run_tool("memory"), self.text())
 
+    def test_a_board_becomes_a_node(self):
+        self.assertTrue(self.run_tool("node", boards=2), self.text())
+        self.assertEqual({"node"}, {board.role for board in self.air.boards})
+
     def test_a_long_run_passes(self):
         self.assertTrue(self.run_tool("run", "--hours", "2"), self.text())
         folder = next(tool.LOGS.glob("*-run"))
@@ -329,6 +333,9 @@ class Tests(unittest.TestCase):
         info = SimpleNamespace(device="COM3", vid=0x303A)
         self.assertTrue(tool.upload(info, 3, run))
         self.assertEqual(["bench-esp32c3-core3", "bench-esp32s3-core3"], calls)
+        calls.clear()
+        self.assertTrue(tool.upload(SimpleNamespace(device="COM4", vid=0x10C4), 3, run))
+        self.assertEqual(["bench-esp32-core3", "bench-esp32s3-core3"], calls)
 
 
 if __name__ == "__main__":

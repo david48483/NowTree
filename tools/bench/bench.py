@@ -25,8 +25,8 @@ LOGS = PROJECT / "bench-logs"
 
 BAUD = 115200
 # USB chips on ESP32 boards: Espressif itself, CP210x, CH340 and CH9102, FTDI.
-USB_VENDORS = {0x303A, 0x10C4, 0x1A86, 0x0403}
-CP210X = 0x10C4
+ESPRESSIF = 0x303A
+USB_VENDORS = {ESPRESSIF, 0x10C4, 0x1A86, 0x0403}
 
 ROUND_S = 5
 # A status is fresh if it is younger than 3 rounds. Then the root also calls a node online.
@@ -842,7 +842,8 @@ def upload(info, core, run=subprocess.run):
         environment["PLATFORMIO_CORE_DIR"] = str(Path.home() / ".platformio-core2")
         environment["PLATFORMIO_BUILD_DIR"] = str(PROJECT / ".pio" / "build-core2")
     # Only the board itself knows its chip. A wrong guess fails before anything is written.
-    chips = ["esp32s3", "esp32c3"] if info.vid == CP210X else ["esp32c3", "esp32s3"]
+    # Only the C3 and the S3 have a USB port of their own.
+    chips = ["esp32c3", "esp32s3"] if info.vid == ESPRESSIF else ["esp32", "esp32s3", "esp32c3"]
     for chip in chips:
         print(f"{info.device}: building for {chip} and writing. The first time takes minutes.")
         result = run([*platformio(), "run", "-e", f"bench-{chip}-core{core}", "-t", "upload",
@@ -923,6 +924,13 @@ def set_speed(bench, options):
                     f"{board.name}: {board.id.get('mhz')} MHz, role {board.id.get('role')}")
 
 
+def make_nodes(bench, _options):
+    """Makes boards into nodes that work without a computer."""
+    bench.set_up({board: {"role": "node", "hear": "", "mhz": "160"} for board in bench.boards})
+    for board in bench.boards:
+        bench.check(True, f"{board.name} is a node now. You can move it to another power supply")
+
+
 def make_parser():
     """Describes the command line."""
     parser = argparse.ArgumentParser(prog="bench", description="Tests a network of real boards.")
@@ -955,6 +963,7 @@ def make_parser():
     run.add_argument("--mhz", type=int, choices=(80, 160), default=160, help="processor speed")
     add("speed", set_speed, "change the processor speed, to measure the current").add_argument(
         "--mhz", type=int, choices=(80, 160), required=True, help="processor speed")
+    add("node", make_nodes, "make boards into nodes that need only power, and no computer")
     report = commands.add_parser("report", help="show the report of a long test again")
     report.add_argument("folder", nargs="?", help="folder in bench-logs. Default: the last run")
     return parser

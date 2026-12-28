@@ -1,6 +1,6 @@
 # Test a network of real boards
 
-This tool tests two or more ESP32-C3 and ESP32-S3 boards from one computer. It puts one test program on all boards, tells each board what to be, and prints `PASS` or `FAIL`.
+This tool tests two or more ESP32, ESP32-C3 and ESP32-S3 boards from one computer. It puts one test program on all boards, tells each board what to be, and prints `PASS` or `FAIL`.
 
 You need PlatformIO, and one USB cable for each board. The boards can be close to each other.
 
@@ -47,4 +47,4 @@ In one room all boards hear each other, so every node would choose the root as i
 - **Restarts**: a crash, a watchdog reset or low voltage fails. If you disconnect a board yourself, that is only counted.
 - **Memory**: a board fails if it loses 1 KB or more between the first and the last quarter of the test.
 
-A node without a USB cable is also in the report, because its status has its uptime and its free memory. It keeps its role after a restart, so you can put it in another room.
+A node without a USB cable is also in the report, because its status has its uptime and its free memory. To add such a node, connect it once and run `bench flash COM5`. A new board is a node, so now it needs only power, also in another room. If the board was in another test before, run `bench node COM5` too. It keeps its role after a restart. Do this only for long tests, because these nodes also join the network of the short ones.

@@ -148,12 +148,12 @@ jobs:
         include:
           - core: core2
             envs: -e esp32-core2 -e esp32s2-core2 -e esp32s3-core2 -e esp32c3-core2
-            bench: -e bench-esp32s3-core2 -e bench-esp32c3-core2
+            bench: -e bench-esp32-core2 -e bench-esp32s3-core2 -e bench-esp32c3-core2
             install: esp32c3-core2
           # The two core 3 compilers together do not fit on the runner's disk.
           - core: core3-xtensa
             envs: -e esp32-core3 -e esp32s2-core3 -e esp32s3-core3
-            bench: -e bench-esp32s3-core3
+            bench: -e bench-esp32-core3 -e bench-esp32s3-core3
             install: esp32s3-core3
           - core: core3-riscv
             envs: -e esp32c3-core3 -e esp32c6-core3
