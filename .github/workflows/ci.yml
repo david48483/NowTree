@@ -10,6 +10,7 @@ on:
         options: [default, ubuntu-24.04, nowtree]
 
 permissions:
+  actions: read
   contents: read
 
 # A new push stops the older run of the same branch. A manual run on another
@@ -34,8 +35,41 @@ env:
 # for GitHub's machines.
 
 jobs:
+  # A merge often gives main the same files that the pull request already had.
+  # When a run with exactly the same files passed before, the other jobs are
+  # skipped. A manual run never skips them.
+  tested:
+    name: Look for a run with the same files
+    runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - id: find
+        if: github.event_name == 'push'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            // The tree id is the same only when all the files are the same.
+            const tree = context.payload.head_commit?.tree_id;
+            if (!tree) return;
+            try {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                ...context.repo, workflow_id: 'ci.yml', status: 'success', per_page: 100,
+              });
+              const run = data.workflow_runs.find((r) => r.head_commit?.tree_id === tree);
+              if (!run) return core.info('No run with these files passed yet.');
+              core.setOutput('run', run.id);
+              await core.summary.addRaw('The same files already passed in ')
+                .addLink(`run ${run.id}`, run.html_url).addRaw('.').write();
+            } catch (error) {
+              core.warning(`Could not look for older runs, so all jobs run: ${error.message}`);
+            }
+
   checks:
     name: Format, headers, clang-tidy and docs
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
@@ -47,6 +81,8 @@ jobs:
 
   tests:
     name: Unit tests
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
@@ -78,6 +114,8 @@ jobs:
 
   package:
     name: Package
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
@@ -106,6 +144,8 @@ jobs:
 
   scenarios:
     name: Scenarios, seeds ${{ matrix.seeds }}
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
@@ -140,6 +180,8 @@ jobs:
 
   boards:
     name: Boards, Arduino ${{ matrix.core }}
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 60
     strategy:
