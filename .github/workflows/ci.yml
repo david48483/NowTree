@@ -36,7 +36,7 @@ jobs:
           python-version: "3.13"
       - run: sudo apt-get update && sudo apt-get install -y libmbedtls-dev
       - run: pip install platformio==$PLATFORMIO_VERSION
-      - run: pio test -e native -e native17 -e native_asan
+      - run: pio test -e native -e native17 -e native_asan -e native_tsan
       - name: Test the Python tools
         run: |
           if compgen -G "tools/test_*.py" > /dev/null; then
@@ -100,6 +100,8 @@ jobs:
             PLATFORMIO_BUILD_FLAGS="-DNOWTREE_EXAMPLE=$example" pio run ${{ matrix.envs }}
             echo "::endgroup::"
           done
+      - name: Build the board tests, without running them
+        run: pio test --without-uploading --without-testing ${{ matrix.envs }}
       - name: Delete downloads that the cache does not need
         run: |
           pio system prune --force --cache
