@@ -158,13 +158,17 @@ All of this was tested in the simulator. On real boards, all but the last row wa
 | 3 boards in a row, and the middle one stops | The last one was connected again after 11 s |
 | The root stops, with 2 and 3 boards | New leader after 1 s and 17 s |
 | A board that plays the router changes its channel 9 times | All boards followed. The root needed 5 to 16 s. At most 3 statuses were lost, and 400 of 400 commands arrived |
+| The root sends 1,940 old messages again, in two runs | No command ran twice, and all new ones were confirmed |
+| A board with a wrong password | It stayed outside, and the others worked |
+| 2 boards restart 72 times at random moments | Connected again after at most 6.2 s |
+| The same with 3 boards | Stopped after 13 good rounds, because one board had a too low voltage |
 | Processor time of an ESP32 at 80 MHz, 5 commands per second | At most 1.72% |
 | Memory of an ESP32, with the Wi-Fi | 86 KB for a node, 110 KB for a root with 320 nodes |
 | 6 boards for one hour, with about 16 commands per second | 57,346 of 57,346 commands confirmed. No restart, and the free memory stayed the same within 162 bytes |
 | ESP32-C3, a real home router, a power failure, 24 hours | not tested, planned after the first release |
 | Range and power use | not tested |
 
-The tests found one fault: a node that heard the root well, but that the root heard badly, changed its parent too often. This is fixed, and the fix passed a test on boards where every third message failed on purpose. [BOARD_TESTS.md](docs/BOARD_TESTS.md) has every test, also the failed ones.
+The tests found two faults, and both are fixed. A node that heard the root well, but that the root heard badly, changed its parent too often. And after a restart of the root, a node could take an old message for a loop and leave the root for 10 seconds. [BOARD_TESTS.md](docs/BOARD_TESTS.md) has every test, also the failed ones.
 
 **In the simulator**, with the real network code and a simulated radio:
 
