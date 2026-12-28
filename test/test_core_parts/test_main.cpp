@@ -476,8 +476,54 @@ void test_rejected_boards_do_not_fill_the_history() {
 void setUp() {}
 void tearDown() {}
 
+void test_failed_messages_make_a_short_way_expensive() {
+  TestTree t;
+  t.beacon(1, 1, 1, 0);
+  t.beacon(2, 1, 1, 1, 1);
+  TEST_ASSERT_TRUE(t.tree.parent() == mac(1));
+
+  // One failure is not enough to leave. Then the way through board 2 is cheaper.
+  t.neighbors.sent(mac(1), false);
+  t.beacon(1, 1, 2, 0);
+  t.beacon(2, 1, 2, 1, 1);
+  TEST_ASSERT_TRUE(t.tree.parent() == mac(1));
+  for (int i = 0; i < 4; ++i) {
+    t.neighbors.sent(mac(1), false);
+  }
+  t.beacon(2, 1, 3, 1, 1);
+  TEST_ASSERT_TRUE(t.tree.parent() == mac(2));
+
+  // It does not go back at once, but after some minutes without failures.
+  uint32_t seq = 3;
+  const uint64_t left = t.clock.now;
+  while (t.tree.parent() == mac(2) && seq < 1000) {
+    t.clock.now += kRoundMs;
+    ++seq;
+    t.beacon(1, 1, seq, 0);
+    t.beacon(2, 1, seq, 1, 1);
+  }
+  TEST_ASSERT_TRUE(t.tree.parent() == mac(1));
+  TEST_ASSERT_UINT64_WITHIN(5 * 60000, 18 * 60000, t.clock.now - left);
+}
+
+void test_messages_that_arrive_pay_for_failed_ones() {
+  TestTree t;
+  t.beacon(1, 1, 1, 0);
+  t.neighbors.sent(mac(9), false);  // An unknown board is ignored.
+  for (int i = 0; i < 50; ++i) {
+    t.neighbors.sent(mac(1), false);
+  }
+  TEST_ASSERT_EQUAL(24000, t.neighbors.find(mac(1))->failCost);
+  for (int i = 0; i < 80; ++i) {
+    t.neighbors.sent(mac(1), true);
+  }
+  TEST_ASSERT_EQUAL(0, t.neighbors.find(mac(1))->failCost);
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_failed_messages_make_a_short_way_expensive);
+  RUN_TEST(test_messages_that_arrive_pay_for_failed_ones);
   RUN_TEST(test_ring_keeps_the_order_and_wraps);
   RUN_TEST(test_ring_refuses_what_does_not_fit);
   RUN_TEST(test_branches_know_who_needs_a_group_command);

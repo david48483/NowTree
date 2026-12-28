@@ -11,6 +11,30 @@ namespace internal {
 
 namespace {
 
+/// Cost of one failed message, in hundredths. Three in a row cost almost a hop.
+constexpr uint32_t kFailCost = 3000;
+
+/// A message that arrived takes this much away. So the cost grows if more than
+/// one of eleven messages fails.
+constexpr uint32_t kArrivedCost = 300;
+
+/// The highest cost of failed messages. It is more than two hops.
+constexpr uint32_t kMaxFailCost = 24000;
+
+/// The cost falls by one hundredth in this time, so by 5 in a minute.
+constexpr uint64_t kFadeMs = 120;
+
+/**
+ * @brief Lets the cost of failed messages fade.
+ * @param cost     The cost, in hundredths.
+ * @param sinceMs  Time since the last change.
+ * @return The new cost.
+ */
+uint16_t fade(uint16_t cost, uint64_t sinceMs) {
+  const uint64_t less = sinceMs / kFadeMs;
+  return less < cost ? static_cast<uint16_t>(cost - less) : static_cast<uint16_t>(0);
+}
+
 /**
  * @brief Decides which of two boards is more useful as a parent.
  * @param a  First board.
@@ -58,7 +82,9 @@ void NeighborTable::end() {
 Neighbor* NeighborTable::hear(const Neighbor& news) {
   Neighbor* entry = find(news.id);
   int8_t rssi = news.rssi;
+  uint16_t failCost = 0;
   if (entry != nullptr) {
+    failCost = fade(entry->failCost, news.heardMs - entry->heardMs);
     // One message can be unusually weak or strong, so it counts for a quarter.
     rssi = static_cast<int8_t>((entry->rssi * 3 + news.rssi) / 4);
   } else {
@@ -69,7 +95,22 @@ Neighbor* NeighborTable::hear(const Neighbor& news) {
   }
   *entry = news;
   entry->rssi = rssi;
+  entry->failCost = failCost;
   return entry;
+}
+
+void NeighborTable::sent(const MacAddress& id, bool delivered) {
+  Neighbor* entry = find(id);
+  if (entry == nullptr) {
+    return;
+  }
+  uint32_t cost = entry->failCost;
+  if (!delivered) {
+    cost = cost + kFailCost < kMaxFailCost ? cost + kFailCost : kMaxFailCost;
+  } else {
+    cost = cost > kArrivedCost ? cost - kArrivedCost : 0;
+  }
+  entry->failCost = static_cast<uint16_t>(cost);
 }
 
 void NeighborTable::hearChild(const MacAddress& id, int8_t rssi, uint64_t now) {

@@ -206,6 +206,8 @@ int Tree::cost(const Neighbor& neighbor) const {
   if (margin < kWeakSignalDb) {
     result += (kWeakSignalDb - margin) * 5;
   }
+  // The signal shows only how well this board hears the neighbor.
+  result += neighbor.failCost / 100;
   if (neighbor.onBattery) {
     result += kBatteryCost;
   }
