@@ -338,6 +338,9 @@ class Tests(unittest.TestCase):
     def test_storm(self):
         self.assertTrue(self.run_tool("storm"), self.text())
 
+    def test_storm_with_two_boards(self):
+        self.assertTrue(self.run_tool("storm", boards=2), self.text())
+
     def test_storm_finds_a_crash(self):
         def change(ports):
             ports[1].crashes = True

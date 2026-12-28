@@ -21,7 +21,7 @@ bench list      # show the boards
 | `bench router` | 2 | Depends on you | You change the channel of the router. All boards must follow. Run `bench wifi` first. |
 | `bench channels` | 3 | 10 minutes | One board is a router. It changes its channel nine times, and all boards must follow. |
 | `bench poor` | 3 | 12 minutes | Every third message from one node to the root fails. The node must find the way through the other node, and stay there. |
-| `bench storm` | 3 | 18 minutes | One or two boards restart at random times, also the root, while commands go around. |
+| `bench storm` | 2 | 18 minutes | One or two boards restart at random times, also the root, while commands go around. |
 | `bench replay` | 2 | 6 minutes | The root sends old messages again. No command may run two times. |
 | `bench password` | 3 | 4 minutes | One node has a wrong password. It must stay outside and disturb nobody. |
 | `bench cpu` | 3 | 6 minutes | Processor time of the library at 80 and 160 MHz. |

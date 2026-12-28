@@ -666,7 +666,7 @@ def test_poor(bench, options):
 
 def test_storm(bench, options):
     """Boards restart at random times, also the root, while commands go around."""
-    need(bench, 3)
+    need(bench, 2)
     root, *nodes = bench.boards
     bench.make_network(root, nodes, mhz="160")
     if not bench.check_connected(bench.boards, 120):
