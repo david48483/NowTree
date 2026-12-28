@@ -653,7 +653,7 @@ def test_poor(bench, options):
         changes = sum(a != b for a, b in zip(parents, parents[1:]))
         direct = parents.count(root.mac)
         bench.check(changes <= 2 + options.minutes // 10, f"{changes} changes of the parent")
-        # It has to learn first, and that takes about two minutes.
+        # It has to learn first. With few messages, that takes some minutes.
         bench.check(direct <= 0.5 * len(parents),
                     f"the root was the parent for {100 * direct / max(len(parents), 1):.0f}% "
                     "of the time")
