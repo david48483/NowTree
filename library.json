@@ -13,6 +13,7 @@
   "frameworks": "arduino",
   "platforms": "espressif32",
   "export": {
-    "include": ["src", "examples", "docs", "library.json", "library.properties", "LICENSE", "README.md", "CHANGELOG.md"]
+    "include": ["src", "examples", "docs", "library.json", "library.properties", "LICENSE", "README.md", "CHANGELOG.md"],
+    "exclude": ["examples/*/secrets.h"]
   }
 }
