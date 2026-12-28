@@ -107,7 +107,7 @@ Next, look at the [examples](examples/README.md): an LED that shows the connecti
 | ESP32-C3 | builds, not tested | builds, not tested |
 | ESP32-C6 | no, needs core 3 | builds, not tested |
 
-- **Tested** means that real boards passed short tests, also with both chips in one network. The longest run took 15 minutes. See [the results](docs/BOARD_TESTS.md).
+- **Tested** means that real boards passed short tests, also with both chips in one network. The longest run took one hour. See [the results](docs/BOARD_TESTS.md).
 - **Builds, not tested** means that the examples compile for this chip, and that nobody ran them on a real board.
 - Other versions of core 3 should work, but only this one is built. Arduino core 4 is not supported yet.
 - PlatformIO's own ESP32 platform has only core 2. For core 3, use [pioarduino](https://github.com/pioarduino/platform-espressif32).
@@ -157,14 +157,14 @@ All of this was tested in the simulator. On real boards, all but the last row wa
 | 6 boards in several rooms, 15 minutes, two runs | The root always had a recent status of every node |
 | 3 boards in a row, and the middle one stops | The last one was connected again after 11 s |
 | The root stops, with 2 and 3 boards | New leader after 1 s and 17 s |
-| A board that plays the router changes its channel 9 times | All boards followed. The root needed 5 to 16 s. 3 statuses were lost, and 400 of 400 commands arrived |
+| A board that plays the router changes its channel 9 times | All boards followed. The root needed 5 to 16 s. At most 3 statuses were lost, and 400 of 400 commands arrived |
 | Processor time of an ESP32 at 80 MHz, 5 commands per second | At most 1.72% |
 | Memory of an ESP32, with the Wi-Fi | 86 KB for a node, 110 KB for a root with 320 nodes |
-| One hour with 20 commands per second | still running |
+| 6 boards for one hour, with about 16 commands per second | 57,346 of 57,346 commands confirmed. No restart, and the free memory stayed the same within 162 bytes |
 | ESP32-C3, a real home router, a power failure, 24 hours | not tested, planned after the first release |
 | Range and power use | not tested |
 
-The tests found one fault: a node that heard the root well, but that the root heard badly, changed its parent too often. The fix passes in the simulator, and is being tested on boards. [BOARD_TESTS.md](docs/BOARD_TESTS.md) has every test, also the failed ones.
+The tests found one fault: a node that heard the root well, but that the root heard badly, changed its parent too often. This is fixed, and the fix passed a test on boards where every third message failed on purpose. [BOARD_TESTS.md](docs/BOARD_TESTS.md) has every test, also the failed ones.
 
 **In the simulator**, with the real network code and a simulated radio:
 

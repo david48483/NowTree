@@ -4,8 +4,8 @@ This page lists every test that ran on real boards, also the ones that failed. A
 them ran on 2026-12-28, with the tool in [tools/bench](../tools/bench/README.md).
 The [scenarios](SCENARIOS.md) are different: they run in a simulator.
 
-**The tests are not finished.** A run of one hour with 20 commands per second is still
-going on, and has no result here yet. It also tests the fix for finding 1 below.
+**The tests are not finished.** Random restarts, repeated old messages and a wrong password
+are being tested now, and have no result here yet.
 
 ## What was not tested
 
@@ -14,7 +14,7 @@ These were never tried on hardware. The tests are planned after the first releas
 - The ESP32-C3. The ESP32-S2 and C6 were not tried either.
 - A real home router. A board played the router in the channel test.
 - A power failure.
-- A run of 24 hours or more. The longest finished run took 15 minutes.
+- A run of 24 hours or more. The longest run took one hour.
 
 Also not tried: Arduino core 2, core 2 and core 3 in one network, range in meters,
 power use, and more than 6 boards.
@@ -67,11 +67,39 @@ lost. In the second run, E3 restarted because somebody touched it.
 root heard E4 only at -94 dBm, and 64 of 209 messages failed. Through S2, 0 of 41
 failed. E4 still went back to the direct way again and again, and lost its parent 14
 times. The choice of a parent looked only at the signal and the hops, not at failed messages.
-Now failed messages count too. In the simulator this helps, see number 33 in
-[SCENARIOS.md](SCENARIOS.md). It is not proven on real boards yet.
+Now failed messages count too. The test of a poor way below shows that this works. For the
+simulator, see number 33 in [SCENARIOS.md](SCENARIOS.md).
 
 **Finding 2: missing statuses.** The root also heard E1 at only -94 dBm. 5 of its 179 statuses
-did not arrive, and 6 arrived twice. The cause is not known yet.
+did not arrive, and 6 arrived twice. Most of them were not lost. The test program and the library
+each count 5 seconds for themselves, so one number can be sent twice and the next one not at
+all. The same was seen later on boards without any failed message.
+
+## One hour with many commands
+
+S1 was the root of all 6 boards, and sent about 16 commands per second. The test asked for 20.
+**Passed:**
+
+- 57,346 of 57,346 commands were confirmed.
+- All 5 nodes were fresh all the time. The longest gap was 10 s.
+- No board restarted. The free memory changed by at most 162 bytes between the first and
+  the last quarter.
+- E1 changed its parent 14 times, and the others never. E1, E2 and E3 still had the version
+  without the fix for finding 1, and the root heard E1 at -94 dBm.
+
+This run does not show if the fix works, because the signal of E4 was better than before: none
+of its 12,226 messages failed.
+
+## A poor way to the root
+
+This test checks the fix for finding 1. S1 was the root, with the nodes S2 and E4. For 10 minutes,
+every third message from E4 to the root failed on purpose. **Passed:**
+
+- E4 moved to S2 after 4 minutes and 24 seconds, and stayed there. It changed its parent only once.
+- 27 of its 82 messages to S1 failed, and 0 of 69 to S2.
+- No status was missing, and the longest gap was 5 s.
+
+The failures were made by the test program. The fix was not tested on a link that is weak by itself.
 
 ## Channel changes
 
@@ -85,7 +113,7 @@ and E3 were nodes. **All boards followed every time.**
 | 20 s | 9, 5 and 16 s |
 
 - The first status of each node came at most 5 s after the root.
-- 3 statuses were lost in the whole test: 2 from E2 and 1 from E1.
+- At most 3 statuses were lost in the whole test: 2 from E2 and 1 from E1.
 - 400 of 400 commands were confirmed.
 
 ## Processor time
@@ -120,4 +148,6 @@ The first session gave the same numbers for the ESP32, within 0.1 KB.
 
 The first session used commit `900b369`, and the second one `5594cc2`. The library code is the
 same in both. The second long run used `faa16ad`, and the channel test `25ebe5c`. They
-change only the test tool. The fix for finding 1 came after all tests on this page, in `1dfa531`.
+change only the test tool. The fix for finding 1 is in
+`1dfa531`, which S1, S2 and E4 used in the run of one hour. The test of a poor way used
+`3df0b58`, with the same library code.

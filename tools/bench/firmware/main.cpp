@@ -11,6 +11,9 @@
  *     id                  print the address and the settings
  *     set role=node       off, node, root or router
  *     set hear=MAC,MAC    use only messages of these boards. Empty: use all
+ *     set poor=MAC        every third message to this board fails. Empty: none
+ *     set trick=replay    replay: after each message, send an old one again. password:
+ *                         use a wrong password. Empty: no trick
  *     set wifi=HEX:HEX    name and password of the router. Empty: no router
  *     set mhz=80          speed of the processor
  *     restart             the new settings work after a restart
@@ -48,6 +51,7 @@ namespace {
 constexpr char kNetworkName[] = "nowtree bench";
 // Not a secret. These boards only talk to each other during a test.
 constexpr char kNetworkPassword[] = "only for this test";
+constexpr char kWrongPassword[] = "another test password";
 constexpr uint32_t kReportMs = 10000;
 constexpr uint32_t kStatusMs = 5000;
 constexpr uint32_t kReceiveMs = 20;
@@ -115,6 +119,8 @@ unsigned long number(uint64_t value) {
 struct Settings {
   String role;
   String hear;
+  String poor;
+  String trick;
   String wifi;
   uint32_t mhz;
 } settings;
@@ -125,13 +131,16 @@ void loadSettings() {
   // A new board is a node, so it needs only power after the program is on it.
   settings.role = saved.getString("role", "node");
   settings.hear = saved.getString("hear", "");
+  settings.poor = saved.getString("poor", "");
+  settings.trick = saved.getString("trick", "");
   settings.wifi = saved.getString("wifi", "");
   settings.mhz = saved.getString("mhz", "160").toInt();
   saved.end();
 }
 
 bool saveSetting(const String& name, const String& value) {
-  if (name != "role" && name != "hear" && name != "wifi" && name != "mhz") {
+  if (name != "role" && name != "hear" && name != "poor" && name != "trick" && name != "wifi" &&
+      name != "mhz") {
     return false;
   }
   Preferences saved;
@@ -186,6 +195,25 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
   /** @brief Adds a board to the list. Call it before begin(). An empty list means all. */
   void hear(const nowtree::MacAddress& address) { allowed_.push_back(address); }
 
+  /**
+   * @brief Makes the way to one board poor, but not the way back. Call it before begin().
+   *
+   * Every third message goes to an address that no board has. So ESP-NOW really tries, and
+   * really fails.
+   */
+  void makePoor(const nowtree::MacAddress& address) { poor_ = address; }
+
+  /**
+   * @brief Sends old messages again. Call it before begin().
+   *
+   * They come from the right board, with the right bytes. So only the protection of the
+   * library against repeated messages can stop them.
+   */
+  void repeatOld() { repeats_ = true; }
+
+  /** @brief Tells how many old messages were sent again. */
+  uint32_t repeated() const { return repeatedCount_; }
+
   /** @brief Copies the links, and starts to measure again. Returns their number. */
   size_t takeLinks(Link (&links)[kMaxNodes]) {
     const std::lock_guard<std::mutex> lock(mutex_);
@@ -212,10 +240,16 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
   nowtree::Error send(const nowtree::MacAddress& to, const uint8_t* data, size_t size) override {
     // Before the send, because the result can come before send() returns.
     startSend(to, size);
+    save(to, data, size);
+    if (!poor_.isZero() && to == poor_ && ++poorSends_ % 3 == 0) {
+      // A local address. No ESP32 has one from the factory.
+      return radio_.send(nowtree::MacAddress{{0x02, 0, 0, 0, 0, 0x01}}, data, size);
+    }
     return radio_.send(to, data, size);
   }
   nowtree::Error broadcast(const uint8_t* data, size_t size) override {
     startSend(nowtree::MacAddress(), size);
+    save(nowtree::MacAddress(), data, size);
     return radio_.broadcast(data, size);
   }
 
@@ -233,6 +267,32 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
     links_[linkCount_] = Link();
     links_[linkCount_].other = other;
     return &links_[linkCount_++];
+  }
+
+  /** @brief Saves a message, to send it again later. */
+  void save(const nowtree::MacAddress& to, const uint8_t* data, size_t size) {
+    if (repeats_ && size <= sizeof(OldFrame::data)) {
+      OldFrame& place = old_[saved_ % kOldFrames];
+      place.to = to;
+      place.size = size;
+      memcpy(place.data, data, size);
+      ++saved_;
+    }
+  }
+
+  /**
+   * @brief Sends an old message. The library waits for its own result in this time, so it
+   * does not send.
+   */
+  bool sendOld() {
+    if (!repeats_ || saved_ < kOldFrames) {
+      return false;
+    }
+    // The next place holds the oldest one.
+    const OldFrame& frame = old_[saved_ % kOldFrames];
+    const nowtree::Error error = frame.to.isZero() ? radio_.broadcast(frame.data, frame.size)
+                                                   : radio_.send(frame.to, frame.data, frame.size);
+    return error == nowtree::Error::Ok;
   }
 
   void startSend(const nowtree::MacAddress& to, size_t size) {
@@ -263,6 +323,12 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
   }
 
   void onSendDone(bool delivered) override {
+    if (sendsOld_) {
+      sendsOld_ = false;
+      ++repeatedCount_;
+      listener_->onSendDone(delivered_);
+      return;
+    }
     {
       const std::lock_guard<std::mutex> lock(mutex_);
       Link* const to = sendTo_.isZero() ? nullptr : link(sendTo_);
@@ -273,8 +339,21 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
         to->oneTryUs += kEmptyFrameUs + static_cast<uint32_t>(sendBytes_) * kByteUs;
       }
     }
-    listener_->onSendDone(delivered);
+    delivered_ = delivered;
+    sendsOld_ = true;  // Before the send, because the result can come at once.
+    if (!sendOld()) {
+      sendsOld_ = false;
+      listener_->onSendDone(delivered);
+    }
   }
+
+  // Old messages, to send them again. 40 messages are some seconds under load.
+  static constexpr size_t kOldFrames = 40;
+  struct OldFrame {
+    nowtree::MacAddress to;  ///< Zero for a broadcast.
+    size_t size;             ///< Number of bytes.
+    uint8_t data[250];       ///< The message, as it was in the air.
+  };
 
   // ESP-NOW sends 1 Mbit/s. A frame has 43 bytes more than the data. The rest is the start
   // of the frame (192 us), the wait before it (about 360 us) and the answer (314 us).
@@ -283,6 +362,14 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
 
   nowtree::platform::Esp32Radio radio_;
   std::vector<nowtree::MacAddress> allowed_;
+  nowtree::MacAddress poor_ = {};
+  uint32_t poorSends_ = 0;
+  bool repeats_ = false;
+  std::atomic<bool> sendsOld_{false};
+  bool delivered_ = false;
+  std::atomic<uint32_t> repeatedCount_{0};
+  size_t saved_ = 0;
+  OldFrame old_[kOldFrames] = {};
   nowtree::IRadioListener* listener_ = nullptr;
   std::mutex mutex_;  // For all below. The radio calls from another task.
   Link links_[kMaxNodes] = {};
@@ -292,19 +379,32 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
   int64_t sendStartUs_ = 0;
 };
 
-/** @brief Reads the list of the hear setting into the radio. */
-bool fillRadio(BenchRadio& radio, const String& list) {
+/** @brief Reads an address like 24:6F:28:00:00:01. */
+bool readAddress(const String& text, nowtree::MacAddress& address) {
+  unsigned part[nowtree::kMacBytes] = {};
+  if (sscanf(text.c_str(), "%x:%x:%x:%x:%x:%x", &part[0], &part[1], &part[2], &part[3], &part[4],
+             &part[5]) != static_cast<int>(nowtree::kMacBytes)) {
+    return false;
+  }
+  for (size_t i = 0; i < nowtree::kMacBytes; ++i) {
+    address.bytes[i] = static_cast<uint8_t>(part[i]);
+  }
+  return true;
+}
+
+/** @brief Reads the hear and poor settings into the radio. */
+bool fillRadio(BenchRadio& radio, const String& list, const String& poor) {
+  nowtree::MacAddress poorAddress = {};
+  if (poor.length() > 0 && !readAddress(poor, poorAddress)) {
+    return false;
+  }
+  radio.makePoor(poorAddress);
   for (int start = 0; start < static_cast<int>(list.length());) {
     int end = list.indexOf(',', start);
     end = end < 0 ? list.length() : end;
     nowtree::MacAddress address = {};
-    unsigned part[nowtree::kMacBytes] = {};
-    if (sscanf(list.substring(start, end).c_str(), "%x:%x:%x:%x:%x:%x", &part[0], &part[1],
-               &part[2], &part[3], &part[4], &part[5]) != static_cast<int>(nowtree::kMacBytes)) {
+    if (!readAddress(list.substring(start, end), address)) {
       return false;
-    }
-    for (size_t i = 0; i < nowtree::kMacBytes; ++i) {
-      address.bytes[i] = static_cast<uint8_t>(part[i]);
     }
     radio.hear(address);
     start = end + 1;
@@ -386,9 +486,12 @@ void printHistory() {
 template <typename Config>
 bool fillConfig(Config& config) {
   config.network.name = kNetworkName;
-  config.network.password = kNetworkPassword;
+  config.network.password = settings.trick == "password" ? kWrongPassword : kNetworkPassword;
+  if (settings.trick == "replay") {
+    benchRadio.repeatOld();
+  }
   config.platform.radio = &benchRadio;
-  return fillRadio(benchRadio, settings.hear);
+  return fillRadio(benchRadio, settings.hear, settings.poor);
 }
 
 void startNetwork() {
@@ -445,7 +548,8 @@ void sendCommand() {
       continue;
     }
     nextTarget = (nextTarget + i + 1) % count;
-    const uint32_t id = ++commandNumber;
+    static const uint32_t start = esp_random() << 24;
+    const uint32_t id = start | ++commandNumber;
     const nowtree::Error error =
         root.send(target.id, &id, sizeof(id), [](nowtree::Delivery result) {
           ++(result == nowtree::Delivery::Acknowledged ? commandsConfirmed : commandsFailed);
@@ -478,7 +582,9 @@ void readNetwork() {
       if (command.size == sizeof(id)) {
         memcpy(&id, command.data, sizeof(id));
         ++commandsGot;
-        commandsRepeated += id == lastCommand ? 1 : 0;
+        // The highest byte is new after each restart of the root. Without a restart, the
+        // numbers only go up.
+        commandsRepeated += id >> 24 == lastCommand >> 24 && id <= lastCommand ? 1 : 0;
         lastCommand = id;
       }
     }
@@ -585,6 +691,9 @@ void printReport() {
           number(commandsConfirmed), number(commandsFailed), number(commandsRefused));
   } else if (isNode) {
     print("NT commands got=%lu repeated=%lu", number(commandsGot), number(commandsRepeated));
+  }
+  if (settings.trick == "replay") {
+    print("NT replay count=%lu", number(benchRadio.repeated()));
   }
   if (isRoot) {
     printRoutes();

@@ -20,6 +20,10 @@ bench list      # show the boards
 | `bench restart` | 2 | 4 minutes | The root stops, a node leads, and the root comes back. |
 | `bench router` | 2 | Depends on you | You change the channel of the router. All boards must follow. Run `bench wifi` first. |
 | `bench channels` | 3 | 10 minutes | One board is a router. It changes its channel nine times, and all boards must follow. |
+| `bench poor` | 3 | 12 minutes | Every third message from one node to the root fails. The node must find the way through the other node, and stay there. |
+| `bench storm` | 2 | 18 minutes | One or two boards restart at random times, also the root, while commands go around. |
+| `bench replay` | 2 | 6 minutes | The root sends old messages again. No command may run two times. |
+| `bench password` | 3 | 4 minutes | One node has a wrong password. It must stay outside and disturb nobody. |
 | `bench cpu` | 3 | 6 minutes | Processor time of the library at 80 and 160 MHz. |
 | `bench memory` | 1 | 1 minute | Memory for a node, and for a root with 20, 100 and 320 nodes. |
 | `bench run --hours 24` | 1 | 24 hours | Lost statuses, restarts, and free memory over time. |
@@ -40,7 +44,7 @@ In one room all boards hear each other, so every node would choose the root as i
 
 `bench wifi` asks for the name and password of your router and saves them in the flash memory of the boards. They are not saved on the computer, and no board prints them. `bench wifi --clear` deletes them.
 
-`bench channels` does not need your router. The last board becomes a Wi-Fi router without internet, and changes its channel by itself: first without a break, and then after 5 and 20 seconds without a signal. The first board is the root. The test shows how long each node was away, and how many statuses and commands did not arrive.
+`bench channels` does not need your router. The last board becomes a Wi-Fi router without internet, and changes its channel by itself: first without a break, and then after 5 and 20 seconds without a signal. The first board is the root. The test shows how long each node was away, and how many rounds had no status.
 
 ## Long tests
 
