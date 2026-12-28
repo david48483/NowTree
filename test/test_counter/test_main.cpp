@@ -1,0 +1,195 @@
+/**
+ * @file test_main.cpp
+ * @brief Tests that a message number is never used twice, and that old
+ *        messages are rejected.
+ */
+#include <unity.h>
+
+#include "../support/MemoryStorage.h"
+#include "nowtree/internal/MessageCounter.h"
+#include "nowtree/internal/ReplayGuard.h"
+
+using namespace nowtree;
+using namespace nowtree::internal;
+
+void setUp() {}
+void tearDown() {}
+
+static void assertError(Error expected, Error actual) {
+  TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(expected), static_cast<uint8_t>(actual));
+}
+
+static void saveLimit(MemoryStorage& storage, uint32_t limit) {
+  storage.values[kCounterStorageKey] = {
+      static_cast<uint8_t>(limit), static_cast<uint8_t>(limit >> 8),
+      static_cast<uint8_t>(limit >> 16), static_cast<uint8_t>(limit >> 24)};
+}
+
+static void test_counts_from_one_with_few_writes() {
+  MemoryStorage storage;
+  MessageCounter counter(storage);
+  uint32_t value = 0;
+  assertError(Error::NotRunning, counter.next(value));
+  assertError(Error::Ok, counter.begin());
+  for (uint32_t expected = 1; expected <= 3 * kCounterStep; ++expected) {
+    assertError(Error::Ok, counter.next(value));
+    TEST_ASSERT_EQUAL_UINT32(expected, value);
+  }
+  TEST_ASSERT_EQUAL(3, storage.writeCount);
+}
+
+// Each round is one power cycle. The power can go off at any message, and also
+// before or after the storage saved a new limit.
+static void test_no_number_repeats_over_1000_restarts() {
+  MemoryStorage storage;
+  uint32_t random = 12345;
+  uint32_t highest = 0;
+  int lostWrites = 0;
+  for (int restart = 0; restart < 1000; ++restart) {
+    MessageCounter counter(storage);
+    random = random * 1664525U + 1013904223U;
+    const uint32_t messages = (random >> 8) % (3 * kCounterStep);
+    const uint32_t mode = (random >> 24) % 3;
+    const uint32_t cutAfter = mode == 0 ? messages : (random >> 4) % (messages + 1);
+    if (mode != 0 && restart % 5 == 0) {
+      // The power goes off inside begin().
+      storage.nextWrite =
+          mode == 1 ? MemoryStorage::NextWrite::LostBefore : MemoryStorage::NextWrite::LostAfter;
+      assertError(Error::StorageFailed, counter.begin());
+      ++lostWrites;
+      continue;
+    }
+    assertError(Error::Ok, counter.begin());
+    for (uint32_t i = 0; i < messages; ++i) {
+      if (i == cutAfter) {
+        storage.nextWrite =
+            mode == 1 ? MemoryStorage::NextWrite::LostBefore : MemoryStorage::NextWrite::LostAfter;
+      }
+      uint32_t value = 0;
+      if (counter.next(value) != Error::Ok) {
+        ++lostWrites;
+        break;
+      }
+      TEST_ASSERT_TRUE(value > highest);
+      highest = value;
+    }
+    storage.nextWrite = MemoryStorage::NextWrite::Works;
+  }
+  // The test is only useful if the power really went off during writes.
+  TEST_ASSERT_TRUE(lostWrites > 200);
+}
+
+static void test_failed_write_gives_no_number_and_can_be_repeated() {
+  MemoryStorage storage;
+  MessageCounter counter(storage);
+  assertError(Error::Ok, counter.begin());
+  uint32_t value = 0;
+  for (uint32_t i = 0; i < kCounterStep; ++i) {
+    counter.next(value);
+  }
+  storage.nextWrite = MemoryStorage::NextWrite::LostBefore;
+  assertError(Error::StorageFailed, counter.next(value));
+  TEST_ASSERT_EQUAL_UINT32(kCounterStep, value);
+  assertError(Error::Ok, counter.next(value));
+  TEST_ASSERT_EQUAL_UINT32(kCounterStep + 1, value);
+}
+
+static void test_unreadable_storage_does_not_start_from_zero() {
+  MemoryStorage storage;
+  uint32_t value = 0;
+  {
+    MessageCounter counter(storage);
+    storage.failReads = true;
+    assertError(Error::StorageFailed, counter.begin());
+    assertError(Error::NotRunning, counter.next(value));
+    TEST_ASSERT_EQUAL(0, storage.writeCount);
+  }
+  storage.failReads = false;
+  for (size_t size = 1; size <= 5; ++size) {
+    if (size == 4) {
+      continue;
+    }
+    storage.values[kCounterStorageKey] = std::vector<uint8_t>(size, 1);
+    MessageCounter counter(storage);
+    assertError(Error::StorageFailed, counter.begin());
+  }
+}
+
+static void test_counter_stops_at_the_end() {
+  MemoryStorage storage;
+  saveLimit(storage, UINT32_MAX - kCounterStep);
+  MessageCounter counter(storage);
+  assertError(Error::Ok, counter.begin());
+  uint32_t value = 0;
+  for (uint32_t i = 0; i < kCounterStep; ++i) {
+    assertError(Error::Ok, counter.next(value));
+  }
+  TEST_ASSERT_EQUAL_UINT32(UINT32_MAX, value);
+  assertError(Error::CryptoFailed, counter.next(value));
+  assertError(Error::CryptoFailed, counter.begin());
+}
+
+static const MacAddress kA = {{1, 0, 0, 0, 0, 1}};
+static const MacAddress kB = {{1, 0, 0, 0, 0, 2}};
+static const MacAddress kC = {{1, 0, 0, 0, 0, 3}};
+
+static void assertReplay(ReplayResult expected, ReplayResult actual) {
+  TEST_ASSERT_EQUAL_UINT8(static_cast<uint8_t>(expected), static_cast<uint8_t>(actual));
+}
+
+static void test_old_messages_are_rejected() {
+  ReplayGuard guard;
+  assertError(Error::Ok, guard.begin(2));
+  const MessageScope scope = MessageScope::EndToEnd;
+  assertReplay(ReplayResult::Replayed, guard.accept(kA, scope, 0));
+  assertReplay(ReplayResult::Fresh, guard.accept(kA, scope, 5));
+  assertReplay(ReplayResult::Replayed, guard.accept(kA, scope, 5));
+  assertReplay(ReplayResult::Replayed, guard.accept(kA, scope, 4));
+  assertReplay(ReplayResult::Fresh, guard.accept(kA, scope, 6));
+  assertReplay(ReplayResult::Fresh, guard.accept(kB, scope, 1));
+  assertReplay(ReplayResult::Fresh, guard.accept(kA, scope, UINT32_MAX));
+  assertReplay(ReplayResult::Replayed, guard.accept(kA, scope, 7));
+}
+
+static void test_late_status_after_a_beacon_is_accepted() {
+  ReplayGuard guard;
+  guard.begin(1);
+  assertReplay(ReplayResult::Fresh, guard.accept(kA, MessageScope::Local, 11));
+  assertReplay(ReplayResult::Fresh, guard.accept(kA, MessageScope::EndToEnd, 10));
+  assertReplay(ReplayResult::Replayed, guard.accept(kA, MessageScope::EndToEnd, 10));
+  assertReplay(ReplayResult::Replayed, guard.accept(kA, MessageScope::Local, 11));
+}
+
+static void test_full_table_keeps_known_senders() {
+  ReplayGuard guard;
+  const MessageScope scope = MessageScope::Local;
+  assertReplay(ReplayResult::TableFull, guard.accept(kA, scope, 1));
+  guard.begin(2);
+  guard.accept(kA, scope, 5);
+  guard.accept(kB, scope, 5);
+  assertReplay(ReplayResult::TableFull, guard.accept(kC, scope, 5));
+  assertReplay(ReplayResult::Replayed, guard.accept(kA, scope, 5));
+  assertReplay(ReplayResult::Fresh, guard.accept(kB, scope, 6));
+
+  TEST_ASSERT_TRUE(guard.forget(kA));
+  TEST_ASSERT_FALSE(guard.forget(kA));
+  TEST_ASSERT_EQUAL(1, guard.count());
+  assertReplay(ReplayResult::Replayed, guard.accept(kB, scope, 6));
+  assertReplay(ReplayResult::Fresh, guard.accept(kC, scope, 5));
+  guard.end();
+  guard.end();
+  TEST_ASSERT_EQUAL(0, guard.count());
+}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_counts_from_one_with_few_writes);
+  RUN_TEST(test_no_number_repeats_over_1000_restarts);
+  RUN_TEST(test_failed_write_gives_no_number_and_can_be_repeated);
+  RUN_TEST(test_unreadable_storage_does_not_start_from_zero);
+  RUN_TEST(test_counter_stops_at_the_end);
+  RUN_TEST(test_old_messages_are_rejected);
+  RUN_TEST(test_late_status_after_a_beacon_is_accepted);
+  RUN_TEST(test_full_table_keeps_known_senders);
+  return UNITY_END();
+}
