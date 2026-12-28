@@ -29,15 +29,21 @@ You need two boards from the table below, and the ESP32 package for Arduino.
 **1. Get the library.** It is not in the library managers yet.
 
 - Arduino IDE: download this repository as a ZIP file. Then choose **Sketch > Include Library > Add .ZIP Library**.
-- PlatformIO: add this to `platformio.ini`:
+- PlatformIO: use this `platformio.ini`, with the name of your board. The programs below go in `src/main.cpp`.
 
   ```ini
+  [env:my-board]
+  platform = espressif32@6.13.0
+  board = esp32-c3-devkitm-1
+  framework = arduino
+  monitor_speed = 115200
   lib_deps = https://github.com/david48483/NowTree.git
   ```
 
 **2. Upload the root** to one board. Change the password first.
 
 ```cpp
+#include <Arduino.h>
 #include <NowTree.h>
 
 nowtree::Root root;
@@ -65,6 +71,7 @@ void loop() {
 **3. Upload the node** to all other boards, with the same name and password.
 
 ```cpp
+#include <Arduino.h>
 #include <NowTree.h>
 
 nowtree::Node node;
