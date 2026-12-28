@@ -104,12 +104,16 @@ Messages use AES-128-CCM with an 8 byte tag.
 
 ## Message numbers
 
-Each node has one counter for all its messages. It starts at 1. The same number
-must never be used twice with the same key, because that breaks the encryption.
+Each node has one counter for all its messages. The same number must never be
+used twice with the same key, because that breaks the encryption.
+
+A new node starts at a random number from 1 to 2147483648. A node whose flash
+memory was erased does the same, so it is very unlikely to use its old numbers
+again. At least 2147483647 numbers are left after the start.
 
 A node reserves 1024 numbers with one write to its flash memory, before it uses
 the first of them. After a restart it skips all reserved numbers. If the saved
-value cannot be read, the node reports an error and does not start from 1.
+value cannot be read, the node reports an error and does not send.
 
 To send the same content again, for example a command without an answer, a node
 writes a new message with a new number. The `commandId` stays the same, so the
@@ -128,6 +132,6 @@ over a longer path.
   messages in the name of every node.
 - The highest numbers are not saved. After a node restarts, a recorded message
   can be accepted one time, until the node hears the real sender again.
-- A device that lost its flash memory counts from 1 again. The others drop its
-  messages, and old numbers are used twice with the same key. Change the network
-  password after this happens.
+- A device that lost its flash memory starts at a new random number. If this is
+  lower than its old number, the others drop its messages until they forget the
+  old number.

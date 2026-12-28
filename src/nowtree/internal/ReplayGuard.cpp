@@ -30,7 +30,7 @@ void ReplayGuard::end() {
 }
 
 ReplayResult ReplayGuard::accept(const MacAddress& sender, MessageScope scope, uint32_t counter) {
-  // MessageCounter starts at 1, so no real message has the number 0.
+  // MessageCounter gives 1 or more, so no real message has the number 0.
   if (counter == 0) {
     return ReplayResult::Replayed;
   }

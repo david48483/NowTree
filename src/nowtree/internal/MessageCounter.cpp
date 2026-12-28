@@ -18,13 +18,13 @@ Error MessageCounter::begin() {
   if (storage_.read(kCounterStorageKey, raw, sizeof(raw), size) != Error::Ok) {
     return Error::StorageFailed;
   }
-  // Size 0 means a new device. Any other wrong size means damaged data, and a
-  // new start from zero would use old numbers again.
+  // Size 0 means a new or erased device. Any other wrong size means damaged
+  // data, and that must be reported.
   if (size != 0 && size != sizeof(raw)) {
     return Error::StorageFailed;
   }
   ByteReader reader(raw, sizeof(raw));
-  limit_ = reader.u32();
+  limit_ = size == 0 ? (random_.next() & kMaxRandomStart) : reader.u32();
   // We do not know how many numbers below the limit were used, so skip them all.
   last_ = limit_;
   const Error error = reserve();

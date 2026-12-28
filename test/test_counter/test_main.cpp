@@ -12,7 +12,18 @@
 using namespace nowtree;
 using namespace nowtree::internal;
 
-void setUp() {}
+/// Gives chosen numbers instead of random ones.
+class ChosenRandom : public IRandom {
+ public:
+  uint32_t next() override { return value; }
+  uint32_t value = 0;
+};
+
+static ChosenRandom startRandom;
+
+void setUp() {
+  startRandom.value = 0;
+}
 void tearDown() {}
 
 static void assertError(Error expected, Error actual) {
@@ -25,9 +36,9 @@ static void saveLimit(MemoryStorage& storage, uint32_t limit) {
       static_cast<uint8_t>(limit >> 16), static_cast<uint8_t>(limit >> 24)};
 }
 
-static void test_counts_from_one_with_few_writes() {
+static void test_counts_up_with_few_writes() {
   MemoryStorage storage;
-  MessageCounter counter(storage);
+  MessageCounter counter(storage, startRandom);
   uint32_t value = 0;
   assertError(Error::NotRunning, counter.next(value));
   assertError(Error::Ok, counter.begin());
@@ -46,7 +57,7 @@ static void test_no_number_repeats_over_1000_restarts() {
   uint32_t highest = 0;
   int lostWrites = 0;
   for (int restart = 0; restart < 1000; ++restart) {
-    MessageCounter counter(storage);
+    MessageCounter counter(storage, startRandom);
     random = random * 1664525U + 1013904223U;
     const uint32_t messages = (random >> 8) % (3 * kCounterStep);
     const uint32_t mode = (random >> 24) % 3;
@@ -81,7 +92,7 @@ static void test_no_number_repeats_over_1000_restarts() {
 
 static void test_failed_write_gives_no_number_and_can_be_repeated() {
   MemoryStorage storage;
-  MessageCounter counter(storage);
+  MessageCounter counter(storage, startRandom);
   assertError(Error::Ok, counter.begin());
   uint32_t value = 0;
   for (uint32_t i = 0; i < kCounterStep; ++i) {
@@ -94,11 +105,11 @@ static void test_failed_write_gives_no_number_and_can_be_repeated() {
   TEST_ASSERT_EQUAL_UINT32(kCounterStep + 1, value);
 }
 
-static void test_unreadable_storage_does_not_start_from_zero() {
+static void test_unreadable_storage_does_not_start() {
   MemoryStorage storage;
   uint32_t value = 0;
   {
-    MessageCounter counter(storage);
+    MessageCounter counter(storage, startRandom);
     storage.failReads = true;
     assertError(Error::StorageFailed, counter.begin());
     assertError(Error::NotRunning, counter.next(value));
@@ -110,15 +121,42 @@ static void test_unreadable_storage_does_not_start_from_zero() {
       continue;
     }
     storage.values[kCounterStorageKey] = std::vector<uint8_t>(size, 1);
-    MessageCounter counter(storage);
+    MessageCounter counter(storage, startRandom);
     assertError(Error::StorageFailed, counter.begin());
   }
+}
+
+static void test_erased_device_starts_at_a_random_number() {
+  MemoryStorage storage;
+  uint32_t value = 0;
+  startRandom.value = 1000000;
+  {
+    MessageCounter counter(storage, startRandom);
+    assertError(Error::Ok, counter.begin());
+    assertError(Error::Ok, counter.next(value));
+    TEST_ASSERT_EQUAL_UINT32(1000001, value);
+  }
+  // A normal restart does not use the random number.
+  startRandom.value = 5;
+  {
+    MessageCounter counter(storage, startRandom);
+    assertError(Error::Ok, counter.begin());
+    assertError(Error::Ok, counter.next(value));
+    TEST_ASSERT_EQUAL_UINT32(1000001 + kCounterStep, value);
+  }
+  // The highest random number still leaves half of all numbers.
+  storage.values.clear();
+  startRandom.value = UINT32_MAX;
+  MessageCounter counter(storage, startRandom);
+  assertError(Error::Ok, counter.begin());
+  assertError(Error::Ok, counter.next(value));
+  TEST_ASSERT_EQUAL_UINT32(0x80000000U, value);
 }
 
 static void test_counter_stops_at_the_end() {
   MemoryStorage storage;
   saveLimit(storage, UINT32_MAX - kCounterStep);
-  MessageCounter counter(storage);
+  MessageCounter counter(storage, startRandom);
   assertError(Error::Ok, counter.begin());
   uint32_t value = 0;
   for (uint32_t i = 0; i < kCounterStep; ++i) {
@@ -183,10 +221,11 @@ static void test_full_table_keeps_known_senders() {
 
 int main() {
   UNITY_BEGIN();
-  RUN_TEST(test_counts_from_one_with_few_writes);
+  RUN_TEST(test_counts_up_with_few_writes);
   RUN_TEST(test_no_number_repeats_over_1000_restarts);
   RUN_TEST(test_failed_write_gives_no_number_and_can_be_repeated);
-  RUN_TEST(test_unreadable_storage_does_not_start_from_zero);
+  RUN_TEST(test_unreadable_storage_does_not_start);
+  RUN_TEST(test_erased_device_starts_at_a_random_number);
   RUN_TEST(test_counter_stops_at_the_end);
   RUN_TEST(test_old_messages_are_rejected);
   RUN_TEST(test_late_status_after_a_beacon_is_accepted);

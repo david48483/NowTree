@@ -143,7 +143,9 @@ class IRandom {
    * @brief Gives the next random number.
    *
    * Two boards that start together must get different numbers. If not, they
-   * send at the same moment and disturb each other.
+   * send at the same moment and disturb each other. One board must also get
+   * different numbers after each restart. The message counter of a new device
+   * starts at such a number.
    *
    * @return A number from 0 to 0xFFFFFFFF. Each value has the same chance.
    */

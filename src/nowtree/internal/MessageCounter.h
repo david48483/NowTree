@@ -25,6 +25,15 @@ namespace internal {
  */
 constexpr uint32_t kCounterStep = 1024;
 
+/**
+ * @brief Highest random value for the first limit of a new device.
+ *
+ * A device whose storage was erased looks like a new one. If it counted from 1
+ * again, it would use its old numbers a second time. A random start makes this
+ * very unlikely. Half of all numbers always stay free after the start.
+ */
+constexpr uint32_t kMaxRandomStart = 0x7FFFFFFF;
+
 /// Name of the saved counter in IStorage.
 constexpr char kCounterStorageKey[] = "counter";
 
@@ -40,16 +49,19 @@ class MessageCounter {
  public:
   /**
    * @brief Connects to the storage. Call begin() before next().
-   * @param storage  Must live longer than this object.
+   * @param storage  Holds the limit. Must live longer than this object.
+   * @param random   Picks the start of a new device. It must give other values
+   *                 after each restart. Must live longer than this object.
    */
-  explicit MessageCounter(IStorage& storage)
-      : storage_(storage), last_(0), limit_(0), ready_(false) {}
+  MessageCounter(IStorage& storage, IRandom& random)
+      : storage_(storage), random_(random), last_(0), limit_(0), ready_(false) {}
 
   /**
    * @brief Reads the saved limit and reserves the first numbers.
    *
-   * If the storage cannot be read, the counter does not start from zero. It
-   * reports the error, because old numbers could be used again.
+   * Without a saved limit, the counter starts at a random number. If the
+   * storage cannot be read, the counter does not start at all, because the
+   * saved limit may still be there.
    *
    * @return Error::Ok             next() can be used.
    * @return Error::StorageFailed  The limit could not be read or saved, or the
@@ -80,6 +92,7 @@ class MessageCounter {
   Error reserve();
 
   IStorage& storage_;  ///< Holds the limit.
+  IRandom& random_;    ///< Picks the start of a new device.
   uint32_t last_;      ///< The last number that was given out or skipped.
   uint32_t limit_;     ///< The highest number that may be given out now.
   bool ready_;         ///< True after begin() succeeded.
