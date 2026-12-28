@@ -53,8 +53,11 @@ jobs:
         include:
           - core: core2
             envs: -e esp32-core2 -e esp32s2-core2 -e esp32s3-core2 -e esp32c3-core2
-          - core: core3
-            envs: -e esp32-core3 -e esp32s2-core3 -e esp32s3-core3 -e esp32c3-core3 -e esp32c6-core3
+          # The two core 3 compilers together do not fit on the runner's disk.
+          - core: core3-xtensa
+            envs: -e esp32-core3 -e esp32s2-core3 -e esp32s3-core3
+          - core: core3-riscv
+            envs: -e esp32c3-core3 -e esp32c6-core3
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -73,3 +76,7 @@ jobs:
             PLATFORMIO_BUILD_FLAGS="-DNOWTREE_EXAMPLE=$example" pio run ${{ matrix.envs }}
             echo "::endgroup::"
           done
+      - name: Delete downloads that the cache does not need
+        run: |
+          pio system prune --force --cache
+          df -h /
