@@ -257,6 +257,8 @@ void test_nothing_works_before_begin() {
   TEST_ASSERT_FALSE(node.receive(command, kWaitForever));
   TEST_ASSERT_EQUAL(NodeState::Stopped, node.state());
   TEST_ASSERT_EQUAL(0, node.channel());
+  TEST_ASSERT_TRUE(node.address().isZero());
+  TEST_ASSERT_TRUE(root.address().isZero());
   TEST_ASSERT_EQUAL(Error::NotRunning, root.send(MacAddress(), &data, 1));
   TEST_ASSERT_EQUAL(Error::NotRunning, root.sendToGroups(1, &data, 1));
   TEST_ASSERT_EQUAL(Error::NotRunning, root.setRoundInterval(Round::Seconds10));
@@ -317,6 +319,9 @@ void test_status_and_commands_with_queues() {
   Node node;
   TEST_ASSERT_EQUAL(Error::Ok, root.begin(rootConfig));
   TEST_ASSERT_EQUAL(Error::Ok, node.begin(nodeConfig));
+  // The address is known at once, also before there is a network.
+  TEST_ASSERT_TRUE(root.address() == rootBoard.radio.address());
+  TEST_ASSERT_TRUE(node.address() == nodeBoard.radio.address());
   const uint8_t status[] = {7, 8, 9};
   TEST_ASSERT_EQUAL(Error::Ok, node.setStatus(status, sizeof(status)));
   TEST_ASSERT_EQUAL(Error::InvalidArgument, node.setStatus(nullptr, 1));
@@ -367,6 +372,7 @@ void test_status_and_commands_with_queues() {
   node.end();
   TEST_ASSERT_GREATER_THAN(0, node.stats().sentFrames);
   TEST_ASSERT_EQUAL(NodeState::Stopped, node.state());
+  TEST_ASSERT_TRUE(node.address().isZero());
   DiagnosticEvent events[kHistorySize];
   TEST_ASSERT_GREATER_THAN(0, node.history(events, kHistorySize));
 }

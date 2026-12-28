@@ -85,6 +85,10 @@ RootState Root::state() const {
   return impl_ ? impl_->snapshot().rootState : RootState::Stopped;
 }
 
+MacAddress Root::address() const {
+  return impl_ ? impl_->snapshot().address : MacAddress();
+}
+
 MacAddress Root::parent() const {
   return impl_ ? impl_->snapshot().parent : MacAddress();
 }

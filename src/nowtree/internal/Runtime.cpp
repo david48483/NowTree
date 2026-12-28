@@ -419,6 +419,7 @@ void Runtime::renewSnapshot() {
   } else {
     fresh.nodeState = core_->nodeState();
   }
+  fresh.address = core_->address();
   fresh.parent = core_->parent();
   fresh.distance = core_->distance();
   fresh.channel = core_->channel();
