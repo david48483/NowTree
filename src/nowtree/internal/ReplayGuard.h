@@ -44,6 +44,8 @@ class ReplayGuard {
   ~ReplayGuard() { end(); }
   ReplayGuard(const ReplayGuard&) = delete;             ///< Not allowed: it owns memory.
   ReplayGuard& operator=(const ReplayGuard&) = delete;  ///< Not allowed: it owns memory.
+  ReplayGuard(ReplayGuard&&) = delete;                  ///< Not allowed: it owns memory.
+  ReplayGuard& operator=(ReplayGuard&&) = delete;       ///< Not allowed: it owns memory.
 
   /**
    * @brief Takes the memory for all senders and forgets old ones.

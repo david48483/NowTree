@@ -27,6 +27,8 @@ class MbedtlsCrypto : public ICrypto {
   ~MbedtlsCrypto() override;
   MbedtlsCrypto(const MbedtlsCrypto&) = delete;             ///< Not allowed: it holds a key.
   MbedtlsCrypto& operator=(const MbedtlsCrypto&) = delete;  ///< Not allowed: it holds a key.
+  MbedtlsCrypto(MbedtlsCrypto&&) = delete;                  ///< Not allowed: it holds a key.
+  MbedtlsCrypto& operator=(MbedtlsCrypto&&) = delete;       ///< Not allowed: it holds a key.
 
   Error deriveKey(const uint8_t* password, size_t passwordSize, const uint8_t* salt,
                   size_t saltSize, uint32_t iterations, uint8_t* out, size_t outSize) override;
