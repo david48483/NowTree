@@ -9,12 +9,17 @@ only copy the new number into the test.
 
 import contextlib
 import io
+import os
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 
 import airtime
 
 NODE_COUNTS = (10, 20, 50, 100, 200, 320)
 TOLERANCE = 0.01
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class ReferenceTest(unittest.TestCase):
@@ -152,6 +157,49 @@ class ReferenceTest(unittest.TestCase):
             )
             for value, text in zip(actual, expected.split()):
                 self.check(value / 60000, text, f"file, N={nodes}")
+
+
+class CodecTest(unittest.TestCase):
+    """Compares the message sizes with the ones that the codec writes."""
+
+    def codec_sizes(self):
+        """Builds tools/message_sizes and returns {(name, parameter): size}."""
+        sources = (
+            "tools/message_sizes/main.cpp",
+            "src/nowtree/MacAddress.cpp",
+            "src/nowtree/internal/Codec.cpp",
+        )
+        with tempfile.TemporaryDirectory() as folder:
+            program = str(Path(folder) / "message_sizes")
+            command = [os.environ.get("CXX", "c++"), "-std=c++11", "-Isrc"]
+            command += ["-Itest/support", *sources, "-o", program]
+            build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+            self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([program], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr)
+        lines = (line.split() for line in run.stdout.splitlines())
+        return {(name, int(value)): int(size) for name, value, size in lines}
+
+    def test_sizes_match_the_codec(self):
+        expected = {
+            ("JOIN", 0): airtime.JOIN_BYTES,
+            ("CMD_ACK", 0): airtime.CMD_ACK_BYTES,
+            ("GROUP_CMD", 0): airtime.GROUP_CMD_BYTES,
+            ("CHANNEL_MOVE", 0): airtime.CHANNEL_MOVE_BYTES,
+            ("PROBE", 0): airtime.PROBE_BYTES,
+        }
+        for data_bytes in (1, 16, 211, 1431):
+            expected["STATUS", data_bytes] = airtime.status_bytes(data_bytes)
+        for hops in (1, 3, 16):
+            expected["CMD", hops] = airtime.cmd_bytes(hops)
+            expected["ASSIGN", hops] = airtime.assign_bytes(hops)
+        for ack_bytes in (0, 3, 40):
+            expected["BEACON", ack_bytes] = airtime.beacon_bytes(8 * ack_bytes)
+        self.assertEqual(
+            self.codec_sizes(),
+            expected,
+            "Change the sizes in tools/airtime.py. Then create docs/COST.md again.",
+        )
 
 
 class DocumentTest(unittest.TestCase):
