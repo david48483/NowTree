@@ -71,6 +71,8 @@ class FakePort:
         self.busy = 1
         self.poor = False
         self.sent = self.load = self.got = 0
+        self.numbers = {}
+        self.follows = True
         self.opens = True
         air.boards.append(self)
         self.boot(1)
@@ -132,7 +134,8 @@ class FakePort:
             self.sent += self.load * tool.ROUND_S
             for board in self.air.tree():
                 if board is not self and not board.loses_statuses:
-                    self.put(f"NT status from={board.mac} number=1 uptime={board.uptime()} "
+                    self.numbers[board] = self.numbers.get(board, 0) + 1
+                    self.put(f"NT status from={board.mac} number={self.numbers[board]} uptime={board.uptime()} "
                              "free=1000 lowest=900")
 
     # -- The functions of SerialPort --
@@ -166,6 +169,13 @@ class FakePort:
                 self.boot(3)
             elif word == "load":
                 self.load = int(rest)
+            elif word == "channel":
+                root = next(b for b in self.air.boards if b.role == "root")
+                if root.follows:
+                    old, self.air.channel = self.air.channel, int(rest.split()[0])
+                    root.put(f"NT event old=0 at=1 type=0 reason=1 board=0 from={old} "
+                             f"to={self.air.channel} text=Moved")
+                self.put(f"NT router ok=1 channel={rest.split()[0]}")
             elif word == "report":
                 self.report()
                 self.put("NT done command=report")
@@ -277,6 +287,33 @@ class Tests(unittest.TestCase):
                 port.settings["wifi"] = "61:62"
                 port.boot(1)
         self.assertFalse(self.run_tool("router", change=change))
+
+    def test_channels_follows_a_board_that_is_the_router(self):
+        self.air.channel = 1
+        self.assertTrue(self.run_tool("channels"), self.text())
+        self.assertEqual(9, self.text().count("the root followed"))
+        self.assertIn("1 after 20 s without a signal", self.text().replace(",", ""))
+        self.assertEqual({""}, {board.settings["wifi"] for board in self.air.boards})
+
+    def test_channels_fails_if_the_root_stays(self):
+        self.air.channel = 1
+
+        def change(ports):
+            ports[0].follows = False
+        self.assertFalse(self.run_tool("channels", change=change))
+        self.assertIn("the root did not follow", self.text())
+
+    def test_channels_keeps_the_router_of_the_user(self):
+        def change(ports):
+            ports[0].settings["wifi"] = "61:62"
+            ports[0].boot(1)
+        with self.assertRaises(tool.BenchError):
+            self.run_tool("channels", change=change)
+        self.assertEqual("61:62", self.air.boards[0].settings["wifi"])
+
+    def test_a_long_run_with_load(self):
+        self.assertTrue(self.run_tool("run", "--hours", "1", "--load", "20"), self.text())
+        self.assertRegex(self.text(), r"Commands: \d+ sent")
 
     def test_cpu(self):
         self.assertTrue(self.run_tool("cpu"), self.text())

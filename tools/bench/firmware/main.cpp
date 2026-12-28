@@ -9,7 +9,7 @@
  * Commands, one in each line:
  *
  *     id                  print the address and the settings
- *     set role=node       off, node or root
+ *     set role=node       off, node, root or router
  *     set hear=MAC,MAC    use only messages of these boards. Empty: use all
  *     set wifi=HEX:HEX    name and password of the router. Empty: no router
  *     set mhz=80          speed of the processor
@@ -17,6 +17,8 @@
  *     load 5              the root sends this many commands in each second
  *     report              print the state now, and the links since the last report
  *     history             print the last changes again
+ *     channel 11 5        role router: go off for 5 seconds and come back on channel 11.
+ *                         With 0 seconds, the change is without a break
  *     memory              measure the memory of the library. Only with role=off
  *
  * Each line of the answer starts with "NT", a word, and then name=value pairs.
@@ -27,6 +29,7 @@
 #include <Arduino.h>
 #include <NowTree.h>
 #include <Preferences.h>
+#include <WiFi.h>
 #include <esp_mac.h>
 #include <esp_timer.h>
 
@@ -309,6 +312,34 @@ bool fillRadio(BenchRadio& radio, const String& list) {
   return true;
 }
 
+// ---- Router ----
+
+/**
+ * @brief Makes this board a Wi-Fi router without internet. The root connects to it.
+ *
+ * So a test can change the channel of the router by itself.
+ */
+bool startRouter(uint8_t channel) {
+  const int colon = settings.wifi.indexOf(':');
+  if (colon <= 0) {
+    return false;
+  }
+  const std::string name = fromHex(settings.wifi.substring(0, colon));
+  const std::string password = fromHex(settings.wifi.substring(colon + 1));
+  WiFi.persistent(false);
+  return WiFi.softAP(name.c_str(), password.c_str(), channel);
+}
+
+/** @brief Moves the router to another channel. */
+void moveRouter(uint8_t channel, uint32_t pauseS) {
+  if (pauseS > 0) {
+    WiFi.softAPdisconnect(true);
+    delay(pauseS * 1000);
+  }
+  const bool good = startRouter(channel);
+  print("NT router ok=%d channel=%d", good && WiFi.channel() == channel ? 1 : 0, WiFi.channel());
+}
+
 // ---- Network ----
 
 BenchRadio benchRadio;
@@ -381,6 +412,9 @@ void startNetwork() {
     root.onDiagnostic(onDiagnostic);
     error = good ? root.begin(config) : nowtree::Error::InvalidConfig;
     isRoot = error == nowtree::Error::Ok;
+  } else if (settings.role == "router") {
+    networkResult = startRouter(1) ? "ok" : "failed";
+    return;
   } else {
     networkResult = "off";
     return;
@@ -654,6 +688,11 @@ void handleLine(const String& line) {
   } else if (line == "report") {
     printReport();
     print("NT done command=report");
+  } else if (line.startsWith("channel ") && settings.role == "router") {
+    unsigned channel = 0;
+    unsigned pauseS = 0;
+    sscanf(line.c_str(), "channel %u %u", &channel, &pauseS);
+    moveRouter(static_cast<uint8_t>(channel), pauseS);
   } else if (line == "history") {
     printHistory();
   } else if (line == "memory") {

@@ -37,6 +37,11 @@ FRESH_S = 3 * ROUND_S
 POOR_FAILED = 0.1
 POOR_TIMES = 2.0
 
+# The router of "bench channels": a name and a password only for this test.
+TEST_ROUTER = f"{b'nowtree bench'.hex()}:{b'only for this test'.hex()}"
+# All nodes must be back this many seconds after the router.
+CHANNEL_LIMIT_S = 60
+
 # Values of DiagnosticType and DiagnosticReason in src/nowtree/Types.h.
 CHANNEL_CHANGED = 0
 ROUTER_LOST = 4
@@ -531,6 +536,104 @@ def test_router(bench, _options):
     bench.check_statuses(root, nodes, 60)
 
 
+def test_channels(bench, options):
+    """One board is a router, and changes its channel again and again."""
+    need(bench, 2)
+    root, *nodes, router = bench.boards
+    if root.id.get("router") == "1" or router.id.get("router") == "1":
+        raise BenchError("This test needs its own router name on the boards. "
+                         "First delete yours: bench wifi --clear")
+    plan = {node: {"role": "node", "hear": "", "mhz": "160"} for node in nodes}
+    plan[router] = {"role": "router", "wifi": TEST_ROUTER}
+    plan[root] = {"role": "root", "hear": "", "mhz": "160", "wifi": TEST_ROUTER}
+    bench.say(f"Root: {root.name}. Router: {router.name}")
+    try:
+        bench.set_up(plan)
+        change_channels(bench, root, nodes, router, options.times)
+    finally:
+        bench.set_up({board: {"role": "node", "wifi": ""} for board in (root, router)})
+
+
+def change_channels(bench, root, nodes, router, times):
+    """The steps of test_channels(), after all boards have their settings."""
+
+    def is_on(channel):
+        state = root.last("state")
+        return state.get("good") == "1" and state.get("channel") == str(channel)
+
+    if bench.wait(lambda: is_on(1), 120, lambda: bench.ask_reports([root])) is None:
+        bench.check(False, "the root did not come to channel 1 of the router")
+        return
+    if nodes and not bench.check_connected(nodes, 90):
+        return
+    bench.pump(6 * ROUND_S)  # Nodes in other rooms may come later.
+    known = sorted({v.get("from") for _, v in root.since(0, "status")})
+    bench.say(f"Nodes: {len(known)}")
+    bench.wait_reports([root])
+    before = dict(root.last("commands"))
+    root.send("load 1")
+    for i in range(times):
+        channel = (6, 11, 1)[i % 3]
+        # Some routers tell their devices about the new channel. Others are gone for some time.
+        pause = (0, 5, 20)[i // 3 % 3]
+        change_channel(bench, root, router, known, channel, pause)
+    root.send("load 0")
+    bench.pump(10)  # The last commands may need all their tries.
+    bench.wait_reports([root])
+    sent, confirmed, failed = (number(root.last("commands"), name) - number(before, name)
+                               for name in ("sent", "confirmed", "failed"))
+    bench.check(sent > 0 and sent == confirmed + failed,
+                f"commands: {confirmed} of {sent} confirmed, and the program heard that "
+                f"{failed} failed")
+
+
+def change_channel(bench, root, router, known, channel, pause):
+    """Changes the channel one time, and measures how long each node is away."""
+    how = f"after {pause} s without a signal" if pause else "without a break"
+    bench.say(f"The router goes to channel {channel}, {how}:")
+    start = len(root.lines)
+    before = {mac: number(v, "number") for _, v in root.since(0, "status")
+              if (mac := v.get("from")) in known}
+    mark = len(router.lines)
+    begin = bench.clock.now()
+    router.send(f"channel {channel} {pause}")
+    if bench.wait(lambda: router.last("router", mark), pause + 10) is None:
+        raise BenchError("The router did not answer.")
+    if not bench.check(router.last("router", mark).get("ok") == "1", "the router is there"):
+        return
+    back = bench.clock.now()
+
+    def moves():
+        return [(when, v) for when, v in root.since(start, "event")
+                if number(v, "type") == CHANNEL_CHANGED and v.get("old") == "0"
+                and v.get("to") == str(channel)]
+
+    if bench.wait(moves, CHANNEL_LIMIT_S) is None:
+        bench.check(False, f"the root did not follow in {CHANNEL_LIMIT_S} s")
+        return
+    moved = moves()[0][0]
+    bench.check(True, f"the root followed {moved - back:.0f} s after the router came back")
+
+    def arrived(mac):
+        return [when for when, v in root.since(start, "status")
+                if v.get("from") == mac and when > moved]
+
+    bench.wait(lambda: all(arrived(mac) for mac in known), CHANNEL_LIMIT_S)
+    bench.pump(4 * ROUND_S)
+    for mac in known:
+        times = arrived(mac)
+        if not times:
+            bench.check(False, f"{mac}: no status in {CHANNEL_LIMIT_S} s")
+            continue
+        got = [v for _, v in root.since(start, "status") if v.get("from") == mac]
+        missing = max(number(got[-1], "number") - before[mac] - len(got), 0)
+        points = [begin] + [when for when, v in root.since(start, "status") if v.get("from") == mac]
+        gap = max(b - a for a, b in zip(points, points[1:]))
+        bench.check(times[0] - back <= CHANNEL_LIMIT_S,
+                    f"{mac}: first status {times[0] - moved:.0f} s after the root moved, "
+                    f"longest gap {gap:.0f} s, {missing} statuses did not arrive")
+
+
 def test_cpu(bench, options):
     """Measures how much processor time the library uses."""
     need(bench, 2)
@@ -619,6 +722,8 @@ def test_run(bench, options):
         board.log.close()
     bench.start_logs("run")
     hours = f"{options.hours:g} hours"
+    if options.load:
+        root.send(f"load {options.load}")
     bench.say(f"The network runs. The test takes {hours}. Press Ctrl+C to end it earlier.\n"
               f"Log files: {bench.folder}")
     end = bench.clock.now() + options.hours * 3600
@@ -642,6 +747,7 @@ def test_run(bench, options):
                     del board.lines[:-200]
     except KeyboardInterrupt:
         bench.say("Stopped.")
+    root.send("load 0")
     bench.problems += show_report(bench.folder, bench.say)
 
 
@@ -797,11 +903,13 @@ def show_report(folder, say=print):
     arrivals = {}
     uptimes = {}
     lowest = {}
+    free = {}
     for when, word, values in logs[roots[0]]:
         if word == "status":
             mac = values.get("from")
             arrivals.setdefault(mac, []).append(when)
             uptimes.setdefault(mac, []).append((when, number(values, "uptime")))
+            free.setdefault(mac, []).append((when, number(values, "free")))
             lowest[mac] = min(lowest.get(mac, 1 << 30), number(values, "lowest"))
     known = set(arrivals) | (set(logs) - set(roots))
     for mac in sorted(known):
@@ -819,7 +927,14 @@ def show_report(folder, say=print):
 
     tell("Boards:")
     for mac in sorted(set(logs) | known):
-        show_board(mac, logs.get(mac), uptimes.get(mac, []), lowest.get(mac, 0), check)
+        show_board(mac, logs.get(mac), uptimes.get(mac, []), free.get(mac, []),
+                   lowest.get(mac, 0), check)
+
+    commands = [v for _, word, v in logs[roots[0]] if word == "commands"]
+    if commands and number(commands[-1], "sent") > number(commands[0], "sent"):
+        sent, confirmed, failed = (number(commands[-1], name) - number(commands[0], name)
+                                   for name in ("sent", "confirmed", "failed"))
+        tell(f"Commands: {sent} sent, {confirmed} confirmed, {failed} failed")
 
     tell("Channel and router:")
     changes = []
@@ -841,12 +956,22 @@ def show_report(folder, say=print):
     return problems
 
 
-def show_board(mac, lines, uptimes, lowest, check):
+def check_leak(mac, free, lowest, check):
+    """Compares the free memory in the first and in the last quarter. free: list of bytes."""
+    if len(free) >= 8:
+        quarter = len(free) // 4
+        loss = sum(free[:quarter]) / quarter - sum(free[-quarter:]) / quarter
+        check(loss < 1024, f"{mac}: lowest free memory {lowest} bytes, "
+                           f"{'lost' if loss > 0 else 'gained'} {abs(loss):.0f} bytes over time")
+
+
+def show_board(mac, lines, uptimes, free, lowest, check):
     """Checks restarts and memory of one board. Without a USB cable there are no lines."""
     if lines is None:
         restarts = count_restarts(uptimes)
-        check(True, f"{mac}: no USB cable, {len(restarts)} restarts, "
-                    f"lowest free memory {lowest} bytes")
+        check(True, f"{mac}: no USB cable, {len(restarts)} restarts")
+        after = restarts[-1] if restarts else 0
+        check_leak(mac, [amount for when, amount in free if when >= after], lowest, check)
         return
     own = [(when, number(v, "uptime")) for when, word, v in lines if word in ("id", "state")]
     restarts = count_restarts(own)
@@ -863,11 +988,7 @@ def show_board(mac, lines, uptimes, lowest, check):
     after = restarts[-1] if restarts else 0
     free = [number(v, "free") for when, word, v in lines if word == "state" and when >= after]
     low = [number(v, "lowest") for _, word, v in lines if word == "state"]
-    if len(free) >= 8:
-        quarter = len(free) // 4
-        loss = sum(free[:quarter]) / quarter - sum(free[-quarter:]) / quarter
-        check(loss < 1024, f"{mac}: lowest free memory {min(low)} bytes, "
-                           f"{'lost' if loss > 0 else 'gained'} {abs(loss):.0f} bytes over time")
+    check_leak(mac, free, min(low, default=0), check)
 
 
 # ---- Putting the program on the boards ----
@@ -1015,6 +1136,8 @@ def make_parser():
     add("wifi", save_wifi, "save the name and password of your router on the boards").add_argument(
         "--clear", action="store_true", help="delete them from the boards")
     add("router", test_router, "you change the channel of the router")
+    add("channels", test_channels, "one board is a router and changes its channel").add_argument(
+        "--times", type=int, default=9, help="number of changes")
     cpu = add("cpu", test_cpu, "measure the processor time of the library")
     cpu.add_argument("--load", type=int, default=5, help="commands per second")
     cpu.add_argument("--seconds", type=int, default=60, help="length of each measurement")
@@ -1022,6 +1145,8 @@ def make_parser():
     run = add("run", test_run, "let the network run for a long time and write logs")
     run.add_argument("--hours", type=float, default=24, help="length of the test")
     run.add_argument("--root", help="port of the root")
+    run.add_argument("--load", type=int, default=0,
+                     help="commands per second. A high load shows a memory leak earlier")
     run.add_argument("--mhz", type=int, choices=(80, 160), default=160, help="processor speed")
     add("speed", set_speed, "change the processor speed, to measure the current").add_argument(
         "--mhz", type=int, choices=(80, 160), required=True, help="processor speed")
