@@ -64,7 +64,10 @@ jobs:
             export PATH="$HOME/.nowtree-venv/bin:$PATH"
           fi
           pip install platformio==$PLATFORMIO_VERSION
-      - run: pio test -e native -e native17 -e native_asan -e native_tsan
+      - run: pio test -e native -e native17 -e native_asan
+      # On some Linux kernels ThreadSanitizer stops at once with "unexpected memory
+      # mapping". It needs a start without random memory addresses.
+      - run: setarch -R pio test -e native_tsan
       - name: Test the Python tools
         run: |
           if compgen -G "tools/test_*.py" > /dev/null; then
