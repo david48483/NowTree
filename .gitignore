@@ -1,0 +1,9 @@
+# Local notes, not part of the library
+PLAN.md
+
+# Build output
+.pio/
+build/
+
+# Secrets
+secrets.h
