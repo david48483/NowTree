@@ -32,6 +32,11 @@ ROUND_S = 5
 # A status is fresh if it is younger than 3 rounds. Then the root also calls a node online.
 FRESH_S = 3 * ROUND_S
 
+# The report marks a link with this share of failed sends, or with sends that take this many
+# times as long as one try. It is only a hint, so the test does not fail.
+POOR_FAILED = 0.1
+POOR_TIMES = 2.0
+
 # Values of DiagnosticType and DiagnosticReason in src/nowtree/Types.h.
 CHANNEL_CHANGED = 0
 ROUTER_LOST = 4
@@ -707,6 +712,60 @@ def freshness(arrivals, start, end):
     return sum(min(gap, FRESH_S) for gap in gaps) / total, max(gaps)
 
 
+def add_links(logs):
+    """Adds up the link lines. Returns {(board, other board): totals}."""
+    links = {}
+    for mac, lines in logs.items():
+        for _, word, v in lines:
+            if word != "link":
+                continue
+            link = links.setdefault((mac, v.get("other")), {
+                "heard": 0, "rssi": 0, "weakest": 0, "sent": 0, "failed": 0, "time": 0, "one": 0})
+            heard = number(v, "heard")
+            link["heard"] += heard
+            link["rssi"] += heard * number(v, "rssi")
+            if heard:
+                link["weakest"] = min(link["weakest"], number(v, "weakest"))
+            for name in ("sent", "failed", "time", "one"):
+                link[name] += number(v, name)
+    return links
+
+
+def show_links(logs, root, tell):
+    """Prints the parents of each node, and how good the way to each parent is."""
+    links = add_links(logs)
+    routes = {}
+    for _, word, v in logs[root]:
+        if word == "route" and v.get("online") == "1":
+            routes.setdefault(v.get("node"), []).append((v.get("parent"), number(v, "distance")))
+    for mac in sorted(routes):
+        path = routes[mac]
+        changes = sum(a[0] != b[0] for a, b in zip(path, path[1:]))
+        tell(f"  {mac}: {changes} changes of the parent")
+        for parent, hops in sorted(set(path), key=path.count, reverse=True)[:4]:
+            tell(f"    {100 * path.count((parent, hops)) / len(path):.0f}% of the time: "
+                 f"parent {parent}, {hops} hops{describe_link(links.get((parent, mac)))}")
+    if not routes:
+        tell("  the root printed no routes. Update its program: bench flash")
+
+
+def describe_link(link):
+    """Describes one link in words. link comes from add_links(), or is None."""
+    if link is None:
+        return ". The parent has no USB cable, so the link is not measured"
+    text = ""
+    if link["heard"]:
+        text += f", signal {link['rssi'] / link['heard']:.0f} dBm, weakest {link['weakest']} dBm"
+    if link["sent"]:
+        failed = link["failed"] / link["sent"]
+        times = link["time"] / max(link["one"], 1)
+        text += (f", {link['failed']} of {link['sent']} sends to the node failed, "
+                 f"a send takes {times:.1f} times as long as one try")
+        if link["sent"] >= 20 and (failed >= POOR_FAILED or times >= POOR_TIMES):
+            text += ". POOR LINK"
+    return text
+
+
 def show_report(folder, say=print):
     """Prints the result of a long test. Returns the list of problems."""
     output = []
@@ -754,6 +813,9 @@ def show_report(folder, say=print):
                              f"longest gap {gap:.0f} s")
     if not known:
         check(False, "no node sent a status")
+
+    tell("Parents and links:")
+    show_links(logs, roots[0], tell)
 
     tell("Boards:")
     for mac in sorted(set(logs) | known):

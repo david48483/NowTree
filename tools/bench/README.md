@@ -47,4 +47,6 @@ In one room all boards hear each other, so every node would choose the root as i
 - **Restarts**: a crash, a watchdog reset or low voltage fails. If you disconnect a board yourself, that is only counted.
 - **Memory**: a board fails if it loses 1 KB or more between the first and the last quarter of the test.
 
+The report also shows the parents of each node. If the parent has a USB cable, it shows the link between them: the signal, the failed sends, and how long a send takes. ESP-NOW tries again by itself and does not tell how often, but a send with more tries takes longer. `POOR LINK` marks a link that needs many tries. The time is an estimate, because other Wi-Fi traffic also makes it longer. A root with a router does not measure its links.
+
 A node without a USB cable is also in the report, because its status has its uptime and its free memory. To add such a node, connect it once and run `bench flash COM5`. A new board is a node, so now it needs only power, also in another room. If the board was in another test before, run `bench node COM5` too. It keeps its role after a restart. Do this only for long tests, because these nodes also join the network of the short ones.

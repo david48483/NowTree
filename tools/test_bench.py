@@ -69,6 +69,7 @@ class FakePort:
         self.repeats_commands = False
         self.leaks = 0
         self.busy = 1
+        self.poor = False
         self.sent = self.load = self.got = 0
         self.opens = True
         air.boards.append(self)
@@ -107,9 +108,17 @@ class FakePort:
                  f"channel={self.air.channel} free={free} lowest={free - 500} text=A state")
         if self.role == "root":
             self.put(f"NT commands sent={self.sent} confirmed={self.sent} failed=0 refused=0")
+            for board, (above, hops) in tree.items():
+                if board is not self:
+                    self.put(f"NT route node={board.mac} parent={above.mac} distance={hops} "
+                             "online=1 age=0")
         else:
             repeated = self.air.boards[0].sent if self.repeats_commands else 0
             self.put(f"NT commands got={self.got} repeated={repeated}")
+        for board in self.air.boards:
+            if board is not self:
+                self.put(f"NT link other={board.mac} heard=10 rssi=-60 weakest=-70 sent=10 "
+                         f"failed=0 time={30000 if board.poor else 11000} one=10000")
         period = int((self.clock.now() - self.reported) * 1e6)
         self.put(f"NT cpu mhz=80 period={period} frames=100 network={period * self.busy // 100} "
                  f"user=0 wifi=5")
@@ -289,6 +298,18 @@ class Tests(unittest.TestCase):
         self.assertTrue(self.run_tool("run", "--hours", "2"), self.text())
         folder = next(tool.LOGS.glob("*-run"))
         self.assertIn("2.0", (folder / "report.txt").read_text(encoding="utf-8"))
+
+    def test_a_long_run_shows_the_links(self):
+        def change(ports):
+            ports[1].poor = True
+        self.assertTrue(self.run_tool("run", "--hours", "2", change=change), self.text())
+        self.assertIn("100% of the time: parent AA:00:00:00:00:00, 1 hops, signal -60 dBm, "
+                      "weakest -70 dBm", self.text())
+        self.assertIn("3.0 times as long as one try. POOR LINK", self.text())
+        self.assertEqual(1, self.text().count("POOR LINK"))
+
+    def test_a_parent_without_a_cable(self):
+        self.assertIn("no USB cable", tool.describe_link(None))
 
     def test_a_long_run_finds_a_crash(self):
         def crash(text, ports):
