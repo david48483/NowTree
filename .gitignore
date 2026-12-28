@@ -4,6 +4,7 @@ PLAN.md
 # Build output
 .pio/
 build/
+__pycache__/
 
 # Secrets
 secrets.h

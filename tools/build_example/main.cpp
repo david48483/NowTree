@@ -15,4 +15,7 @@
 #define NOWTREE_QUOTE_TEXT(path) #path
 #define NOWTREE_QUOTE(path) NOWTREE_QUOTE_TEXT(path)
 
+// clang-format would add spaces to the path.
+// clang-format off
 #include NOWTREE_QUOTE(../../examples/NOWTREE_EXAMPLE/NOWTREE_EXAMPLE.ino)
+// clang-format on
