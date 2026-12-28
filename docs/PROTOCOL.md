@@ -85,6 +85,7 @@ The total size includes the header and the signature.
 | PROBE | 9 | local | nothing | 24 |
 | PROBE_REPLY | 10 | local | like BEACON, without acknowledgement bits | 45 |
 | CHANNEL_MOVE | 11 | local | channel 1, moveSeq 4, remainingMs 2 | 31 |
+| LAST_NUMBER | 12 | local | node 6, seen 4, highest 4 | 38 |
 
 ### Content of each type
 
@@ -172,6 +173,14 @@ The offsets count from the start of the message. The signature follows the last 
 | 17 | moveSeq | 4 | A lower number is an older move |
 | 21 | remainingMs | 2 | Time until the move, in milliseconds |
 
+**LAST_NUMBER**
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 16 | node | 6 | The node that lost its counter |
+| 22 | seen | 4 | Number of the message that showed it |
+| 26 | highest | 4 | Highest number of this node that the sender knows. Larger than `seen` |
+
 Limits:
 
 - `realRoot` is 0 or 1. `channel` is 1 to 13. A route has 1 to 16 hops.
@@ -253,6 +262,40 @@ A node remembers the highest number of each sender, and drops a message with the
 same or a lower number. It remembers end-to-end and local messages separately.
 A BEACON arrives directly, but a STATUS that was sent before it can arrive later
 over a longer path.
+
+## A node that lost its counter
+
+A node that was only off, for any time, still has its counter. It needs nothing from
+this section. But a node whose flash memory was erased can start below its old numbers, and
+then its neighbors drop its messages. They help it:
+
+1. The node sends its normal messages. The first one is the PROBE of its scan.
+2. A neighbor gets a message with a correct signature, but its number is more than 1024
+   below the highest one that it knows. A working node never sends such a number. The
+   neighbor drops the message as before, and answers with a LAST_NUMBER.
+3. The node goes to `highest` + 1048576 + a random number below 1048576. It saves this
+   first, and then it sends its messages again with new numbers.
+
+Rules for the node:
+
+- **`seen` must be a number that it used since its start.** No number is used twice, so this
+  shows that the answer is new. A recorded answer could lead the node to numbers that it
+  used after the recording, and that would break the encryption.
+- **The counter only goes up.** With answers from several neighbors, the highest one counts.
+- **`highest` must not be above 3221225471.** So a billion numbers always stay free.
+- **The large step** is for messages that the neighbor missed before the loss. A node with a
+  round of 5 seconds needs weeks to use so many numbers.
+
+The neighbor does not accept anything that it did not accept before. If the message was a
+recorded one, the real node gets an answer that it does not need, and ignores it.
+
+**Over several hops.** Sometimes only a board further up knows the old number. It sends the
+LAST_NUMBER to the board that passed the message on. That board notes `highest` - 1024 for the
+node, so it only becomes stricter. If it hears the node itself, it tells the node at once. If
+not, it does the same with the next message of the node, one hop closer to it.
+
+After a broadcast, about six neighbors answer, within 20 ms. A board sends the same
+LAST_NUMBER at most once in 100 ms.
 
 ## The tree
 
@@ -357,9 +400,8 @@ that never heard it.
   messages in the name of every node.
 - The highest numbers are not saved. After a node restarts, a recorded message
   can be accepted one time, until the node hears the real sender again.
-- A device that lost its flash memory starts at a new random number. If this is
-  lower than its old number, the others drop its messages until they forget the
-  old number.
-  A restart helps, and at the root also `forgetNode()`.
+- A device that lost its flash memory can use some of its old numbers again, before a
+  neighbor tells it the last one, or if no neighbor remembers it. The random start makes
+  this very unlikely.
 - Somebody can stop a message on its way, and deliver it later to a node that got
   no newer message from the same sender. The signature is still correct then.

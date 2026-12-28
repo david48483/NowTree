@@ -221,8 +221,8 @@ class Root {
   /**
    * @brief Deletes what the root knows about a node.
    *
-   * Use it when a board was removed, or when its saved data was erased. An erased
-   * board starts its message counter again, so the root rejects it until you call this.
+   * Use it when a board was removed. A board whose saved data was erased does not
+   * need it: its neighbors tell it the last message number, and it joins again.
    *
    * After the call, someone who recorded old messages of this node could send them
    * again. If you think that this can happen, change the network password instead.

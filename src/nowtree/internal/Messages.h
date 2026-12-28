@@ -60,6 +60,7 @@ enum class MessageType : uint8_t {
   Probe = 9,         ///< A node asks who is on this channel.
   ProbeReply = 10,   ///< The answer to a Probe.
   ChannelMove = 11,  ///< The network moves to another channel soon.
+  LastNumber = 12,   ///< Tells a node that lost its counter which numbers it used before.
 
   // Kept for file transfer. This version does not read or write them.
   QuietWindow = 16,  ///< Reserved: the network stays quiet for a while.
@@ -228,6 +229,15 @@ struct ChannelMoveMessage {
   uint8_t channel;       ///< The new channel, 1 to kMaxChannel.
   uint32_t moveSeq;      ///< Number of the move. A lower number is an old move.
   uint16_t remainingMs;  ///< Time until the move, in milliseconds.
+};
+
+/**
+ * @brief Content of a LAST_NUMBER message.
+ */
+struct LastNumberMessage {
+  MacAddress node;   ///< The node that lost its counter.
+  uint32_t seen;     ///< Number of the message that showed it. The node checks that it is new.
+  uint32_t highest;  ///< Highest number of this node that the sender knows. Larger than seen.
 };
 
 }  // namespace internal

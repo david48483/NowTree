@@ -104,6 +104,9 @@ bool findLayout(uint8_t type, Layout& layout) {
     case MessageType::ChannelMove:
       layout = fixedLayout(local, 7);
       return true;
+    case MessageType::LastNumber:
+      layout = fixedLayout(local, 14);
+      return true;
     case MessageType::QuietWindow:
     case MessageType::FileOffer:
     case MessageType::FileChunk:
@@ -612,6 +615,26 @@ CodecResult decode(const uint8_t* frame, size_t size, ChannelMoveMessage& messag
   return CodecResult::Ok;
 }
 
+CodecResult decode(const uint8_t* frame, size_t size, LastNumberMessage& message) {
+  const uint8_t* content = nullptr;
+  size_t contentSize = 0;
+  const CodecResult result =
+      findContent(frame, size, MessageType::LastNumber, content, contentSize);
+  if (result != CodecResult::Ok) {
+    return result;
+  }
+  ByteReader reader(content, contentSize);
+  LastNumberMessage found = LastNumberMessage();
+  found.node = reader.id();
+  found.seen = reader.u32();
+  found.highest = reader.u32();
+  if (found.highest <= found.seen) {
+    return CodecResult::InvalidField;
+  }
+  message = found;
+  return CodecResult::Ok;
+}
+
 CodecResult encode(const EndToEndHeader& header, const StatusMessage& message, FrameBuffer& out) {
   out.size = 0;
   const CodecResult data =
@@ -742,6 +765,19 @@ CodecResult encode(const LocalHeader& header, const ChannelMoveMessage& message,
   writer.u8(message.channel);
   writer.u32(message.moveSeq);
   writer.u16(message.remainingMs);
+  return finish(writer, kMaxFrameBytesV1, out);
+}
+
+CodecResult encode(const LocalHeader& header, const LastNumberMessage& message, FrameBuffer& out) {
+  out.size = 0;
+  if (message.highest <= message.seen) {
+    return CodecResult::InvalidField;
+  }
+  ByteWriter writer(out.data, out.capacity);
+  writeHeader(writer, MessageType::LastNumber, header);
+  writer.id(message.node);
+  writer.u32(message.seen);
+  writer.u32(message.highest);
   return finish(writer, kMaxFrameBytesV1, out);
 }
 

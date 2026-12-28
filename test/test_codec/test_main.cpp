@@ -36,6 +36,7 @@ static void test_sizes_match_the_protocol() {
   TEST_ASSERT_EQUAL(24, sampleSize(MessageType::Probe));
   TEST_ASSERT_EQUAL(45, sampleSize(MessageType::ProbeReply));
   TEST_ASSERT_EQUAL(31, sampleSize(MessageType::ChannelMove));
+  TEST_ASSERT_EQUAL(38, sampleSize(MessageType::LastNumber));
 }
 
 // These bytes are written by hand. If this test fails, the radio format changed.
@@ -192,6 +193,8 @@ static void test_wrong_values_are_not_written() {
   assertResult(CodecResult::InvalidField, encode(localHeader(), move, out));
   move.channel = 14;
   assertResult(CodecResult::InvalidField, encode(localHeader(), move, out));
+  const LastNumberMessage number = {kParent, 5, 5};
+  assertResult(CodecResult::InvalidField, encode(localHeader(), number, out));
 
   BeaconMessage message = beacon();
   LocalHeader local = localHeader();
@@ -226,6 +229,11 @@ static void test_wrong_values_are_not_read() {
   data[16] = 2;  // The root is real (1) or a leader (0).
   assertResult(CodecResult::InvalidField, decode(data, out.size, message));
 
+  assertResult(CodecResult::Ok, write(MessageType::LastNumber, out));
+  LastNumberMessage number = LastNumberMessage();
+  data[29] = 0;  // The highest number is now below the one that was seen.
+  assertResult(CodecResult::InvalidField, decode(data, out.size, number));
+
   assertResult(CodecResult::Ok, write(MessageType::GroupCommand, out));
   GroupCommandMessage group = GroupCommandMessage();
   data[13] = 0;
@@ -258,7 +266,7 @@ static void test_unknown_and_reserved_types_are_ignored() {
   FrameInfo info = FrameInfo();
   write(MessageType::Status, out);
   for (unsigned number = 0; number < 32; ++number) {
-    if (number >= 1 && number <= 11) {
+    if (number >= 1 && number <= 12) {
       continue;
     }
     data[4] = static_cast<uint8_t>(0x20 | number);

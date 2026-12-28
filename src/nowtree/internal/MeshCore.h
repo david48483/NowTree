@@ -304,6 +304,17 @@ class MeshCore {
   };
 
   /**
+   * @brief A LAST_NUMBER that waits, for a node that lost its counter.
+   */
+  struct PendingNumber {
+    MacAddress to;    ///< The next board, or zero for a free place.
+    MacAddress node;  ///< The node that lost its counter.
+    uint32_t seen;    ///< Number of the message that showed it.
+    uint64_t dueMs;   ///< When to send.
+    uint64_t doneMs;  ///< When it was sent, or 0.
+  };
+
+  /**
    * @brief Counts old messages of one board.
    */
   struct OldSender {
@@ -415,6 +426,33 @@ class MeshCore {
    * @return true if the message is new.
    */
   bool isFresh(const FrameInfo& info, const MacAddress& from);
+
+  /**
+   * @brief Finds out if the writer of a message lost its counter, and plans to tell it.
+   * @param info   Facts about the message. Its signature is correct.
+   * @param frame  The frame.
+   * @param now    The time.
+   */
+  void checkLostCounter(const FrameInfo& info, const RadioFrame& frame, uint64_t now);
+
+  /**
+   * @brief Plans a LAST_NUMBER, if none was sent just now.
+   * @param to     The next board on the way to the node, or the node itself.
+   * @param node   The node that lost its counter.
+   * @param seen   Number of the message that showed it.
+   * @param dueMs  When to send.
+   * @param now    The time.
+   */
+  void planLastNumber(const MacAddress& to, const MacAddress& node, uint32_t seen, uint64_t dueMs,
+                      uint64_t now);
+
+  /**
+   * @brief Handles a LAST_NUMBER: skips our old numbers, or tells the node.
+   * @param frame  The frame.
+   * @param plain  Its readable bytes.
+   * @param now    The time.
+   */
+  void onLastNumber(const RadioFrame& frame, const uint8_t* plain, uint64_t now);
 
   /**
    * @brief Handles a BEACON or PROBE_REPLY.
@@ -572,6 +610,13 @@ class MeshCore {
    * @return true if the radio took it.
    */
   bool sendProbeReply(const MacAddress& to);
+
+  /**
+   * @brief Sends a LAST_NUMBER.
+   * @param number  What to send, and to whom.
+   * @return true if the radio took it.
+   */
+  bool sendLastNumber(const PendingNumber& number);
 
   /**
    * @brief Fills the content and flags that BEACON and PROBE_REPLY share.
@@ -874,20 +919,21 @@ class MeshCore {
 
   // ---- Times of an active board ----
 
-  uint32_t roundMs_;         ///< Length of a round.
-  uint64_t beaconMs_;        ///< Next BEACON.
-  uint64_t lifeSignMs_;      ///< Next life sign of a leader or root.
-  uint64_t statusMs_;        ///< Next STATUS.
-  uint64_t joinMs_;          ///< Next JOIN.
-  uint64_t probeParentMs_;   ///< When to ask the parent, because its BEACON is missing.
-  bool wantsParentProbe_;    ///< The parent must be asked now.
-  uint64_t scanMs_;          ///< Next scan.
-  uint32_t scanWaitMs_;      ///< Present wait between two scans of a leader.
-  uint64_t upMs_;            ///< No message to the parent before this time.
-  uint8_t upFailures_;       ///< Failed sends to the parent in a row.
-  uint64_t downMs_;          ///< No message to children before this time.
-  uint8_t downFailures_;     ///< Failed sends of the first message in down_.
-  PendingReply replies_[4];  ///< Boards that wait for a PROBE_REPLY.
+  uint32_t roundMs_;          ///< Length of a round.
+  uint64_t beaconMs_;         ///< Next BEACON.
+  uint64_t lifeSignMs_;       ///< Next life sign of a leader or root.
+  uint64_t statusMs_;         ///< Next STATUS.
+  uint64_t joinMs_;           ///< Next JOIN.
+  uint64_t probeParentMs_;    ///< When to ask the parent, because its BEACON is missing.
+  bool wantsParentProbe_;     ///< The parent must be asked now.
+  uint64_t scanMs_;           ///< Next scan.
+  uint32_t scanWaitMs_;       ///< Present wait between two scans of a leader.
+  uint64_t upMs_;             ///< No message to the parent before this time.
+  uint8_t upFailures_;        ///< Failed sends to the parent in a row.
+  uint64_t downMs_;           ///< No message to children before this time.
+  uint8_t downFailures_;      ///< Failed sends of the first message in down_.
+  PendingReply replies_[4];   ///< Boards that wait for a PROBE_REPLY.
+  PendingNumber numbers_[4];  ///< Nodes that lost their counter.
 
   // ---- Index and acknowledgement of a node ----
 

@@ -184,6 +184,14 @@ void MeshCore::sendNext(uint64_t now) {
       return;
     }
   }
+  for (PendingNumber& number : numbers_) {
+    if (!number.to.isZero() && number.doneMs == 0 && now >= number.dueMs) {
+      number.doneMs = now;
+      if (sendLastNumber(number)) {
+        return;
+      }
+    }
+  }
   for (PendingReply& reply : replies_) {
     if (!reply.to.isZero() && reply.doneMs == 0 && now >= reply.dueMs) {
       reply.doneMs = now;
@@ -262,6 +270,19 @@ bool MeshCore::sendProbeReply(const MacAddress& to) {
   FrameBuffer frame = sendBuffer();
   return makeHeader(flags, header) && encodeProbeReply(header, message, frame) == CodecResult::Ok &&
          sealAndSend(frame, to, InFlight::Other);
+}
+
+bool MeshCore::sendLastNumber(const PendingNumber& number) {
+  LastNumberMessage message = LastNumberMessage();
+  message.node = number.node;
+  message.seen = number.seen;
+  message.highest = guard_.highest(number.node);
+  LocalHeader header = LocalHeader();
+  FrameBuffer frame = sendBuffer();
+  // The root can forget the node before this. Then there is nothing to tell.
+  return message.highest > message.seen && makeHeader(0, header) &&
+         encode(header, message, frame) == CodecResult::Ok &&
+         sealAndSend(frame, number.to, InFlight::Other);
 }
 
 bool MeshCore::sendProbe(const MacAddress& to, InFlight kind) {

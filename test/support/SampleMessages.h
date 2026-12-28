@@ -26,7 +26,7 @@ constexpr MessageType kAllTypes[] = {
     MessageType::Status,     MessageType::Join,         MessageType::Command,
     MessageType::CommandAck, MessageType::GroupCommand, MessageType::BetterRoot,
     MessageType::Assign,     MessageType::Beacon,       MessageType::Probe,
-    MessageType::ProbeReply, MessageType::ChannelMove,
+    MessageType::ProbeReply, MessageType::ChannelMove,  MessageType::LastNumber,
 };
 constexpr size_t kTypeCount = sizeof(kAllTypes) / sizeof(kAllTypes[0]);
 
@@ -120,6 +120,10 @@ inline CodecResult write(MessageType type, FrameBuffer& out) {
       const ChannelMoveMessage message = {13, 0x84838281, 3000};
       return encode(local, message, out);
     }
+    case MessageType::LastNumber: {
+      const LastNumberMessage message = {kParent, 0x34333231, 0x84838281};
+      return encode(local, message, out);
+    }
     default:
       return CodecResult::UnknownType;
   }
@@ -193,6 +197,11 @@ inline CodecResult rewrite(const uint8_t* frame, size_t size, FrameBuffer& out) 
       return encode(local, ProbeMessage(), out);
     case MessageType::ChannelMove: {
       ChannelMoveMessage message = ChannelMoveMessage();
+      result = decode(frame, size, message);
+      return result == CodecResult::Ok ? encode(local, message, out) : result;
+    }
+    case MessageType::LastNumber: {
+      LastNumberMessage message = LastNumberMessage();
       result = decode(frame, size, message);
       return result == CodecResult::Ok ? encode(local, message, out) : result;
     }

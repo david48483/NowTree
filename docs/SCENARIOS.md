@@ -39,9 +39,15 @@ no extra loss. The last column shows the worst of the 20 runs.
 | 25 | The same, and the router returns on another channel | All move, and the history shows `RouterMoved` | 10.0 s |
 | 26 | Power failure, and only half of the nodes have a battery | They build a new tree, and the others return later | tree after 15.6 s, all back after 23.8 s |
 | 27 | Boards with ESP-NOW V1 and V2 in one network | No large message goes to a V1 board, and the error is clear | passed |
+| 28 | A node loses its flash memory, and later the root does. Half of the runs with 20% loss | They get their last number and all statuses are back, without help | node after 11.5 s, root after 13.0 s |
+| 29 | The same with a node at the end of a row, and only boards further up remember it | The number comes down hop by hop | 16.1 s |
+| 30 | A node was off for 24 hours | It returns with its own counter, and nobody has to send a LAST_NUMBER | 5.1 s |
+| 31 | Recorded LAST_NUMBER messages, also for a node that was erased again | None changes a counter | 1,920 messages |
 
 Notes:
 
+- **28, 29 and 31:** the boards start with high numbers. So an erased board always begins below
+  its old number, which is the hard case.
 - **16:** the root was in the middle of a square of 170 m. The longest path had 4
   hops. Near the root, the channel use by the formula in [COST.md](COST.md) was up
   to 17.2%, and there was a signal in the air for up to 12.7% of the time.

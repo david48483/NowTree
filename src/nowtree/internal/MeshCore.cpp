@@ -91,6 +91,7 @@ MeshCore::MeshCore(const CoreParts& parts, ICoreEvents& events, IRouterLink* rou
       downMs_(0),
       downFailures_(0),
       replies_(),
+      numbers_(),
       hasIndex_(false),
       index_(0),
       indexEpoch_(0),
@@ -289,6 +290,9 @@ void MeshCore::end() {
   for (PendingReply& reply : replies_) {
     reply = PendingReply();
   }
+  for (PendingNumber& number : numbers_) {
+    number = PendingNumber();
+  }
   delete[] buffers_;
   buffers_ = nullptr;
   guard_.end();
@@ -383,6 +387,11 @@ uint64_t MeshCore::nextWakeMs() const {
   for (const PendingReply& reply : replies_) {
     if (!reply.to.isZero() && reply.doneMs == 0) {
       setEarlier(next, reply.dueMs);
+    }
+  }
+  for (const PendingNumber& number : numbers_) {
+    if (!number.to.isZero() && number.doneMs == 0) {
+      setEarlier(next, number.dueMs);
     }
   }
   if (down_.count() > 0) {

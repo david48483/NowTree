@@ -34,6 +34,23 @@ constexpr uint32_t kCounterStep = 1024;
  */
 constexpr uint32_t kMaxRandomStart = 0x7FFFFFFF;
 
+/**
+ * @brief How many numbers a node skips above the number that a neighbor remembers.
+ *
+ * The neighbor may have missed the last messages from before the loss. A node
+ * needs weeks to use this many numbers. A random part of the same size comes on
+ * top, so that two losses with the same old news do not lead to the same place.
+ */
+constexpr uint32_t kNumbersAfterLoss = 1U << 20;
+
+/**
+ * @brief Highest number of a neighbor that MessageCounter::skipPast() accepts.
+ *
+ * At least a billion numbers stay free above it. So nobody, not even somebody
+ * who knows the key, can use up the numbers of a node with one message.
+ */
+constexpr uint32_t kMaxSkipPast = 0xBFFFFFFF;
+
 /// Name of the saved counter in IStorage.
 constexpr char kCounterStorageKey[] = "counter";
 
@@ -54,7 +71,7 @@ class MessageCounter {
    *                 after each restart. Must live longer than this object.
    */
   MessageCounter(IStorage& storage, IRandom& random)
-      : storage_(storage), random_(random), last_(0), limit_(0), ready_(false) {}
+      : storage_(storage), random_(random), start_(0), last_(0), limit_(0), ready_(false) {}
 
   /**
    * @brief Reads the saved limit and reserves the first numbers.
@@ -84,6 +101,30 @@ class MessageCounter {
    */
   Error next(uint32_t& value);
 
+  /**
+   * @brief Tells if next() gave this number since begin() or the last skip.
+   *
+   * It proves that an answer with this number is new: no number is used twice.
+   *
+   * @param value  The number.
+   * @return true if it was given out.
+   */
+  bool isRecent(uint32_t value) const { return ready_ && value > start_ && value <= last_; }
+
+  /**
+   * @brief Goes above the numbers that this node used before it lost its storage.
+   *
+   * The counter only goes up. It writes to the storage one time.
+   *
+   * @param highest  A number that was used before.
+   * @param[out] skipped  True if the counter changed. False if it was above already.
+   * @return Error::Ok             The counter is above the number.
+   * @return Error::NotRunning     begin() did not succeed.
+   * @return Error::StorageFailed  The new limit could not be saved. Nothing changed.
+   * @return Error::CryptoFailed   The number is above kMaxSkipPast. Nothing changed.
+   */
+  Error skipPast(uint32_t highest, bool& skipped);
+
  private:
   /**
    * @brief Saves a higher limit, and uses it only after it is safe.
@@ -93,6 +134,7 @@ class MessageCounter {
 
   IStorage& storage_;  ///< Holds the limit.
   IRandom& random_;    ///< Picks the start of a new device.
+  uint32_t start_;     ///< Numbers above it were given out since the start or the last skip.
   uint32_t last_;      ///< The last number that was given out or skipped.
   uint32_t limit_;     ///< The highest number that may be given out now.
   bool ready_;         ///< True after begin() succeeded.
