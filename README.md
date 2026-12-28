@@ -4,7 +4,7 @@ A network library for short messages between ESP32 boards, over ESP-NOW.
 
 Each board reports a short status every few seconds. One board, the **root**, collects all of them. It can send commands to one board or to a group, and it can connect to your router. The boards find each other, build a tree and repair it without your help.
 
-> **This library is in early development.** It compiles for the boards below and passes its tests in a simulator. No real board has run it yet, and there is no release.
+> **This library is in early development.** There is no release yet. Networks of up to 6 real boards passed short tests, with the ESP32 and the ESP32-S3. The ESP32-C3, a real home router, a power failure and a run of many hours were not tested on hardware yet.
 
 ## Is it for you?
 
@@ -101,12 +101,13 @@ Next, look at the [examples](examples/README.md): an LED that shows the connecti
 
 | Chip | Arduino core 2.0.17 | Arduino core 3.3.9 |
 |---|---|---|
-| ESP32 | builds, not tested | builds, not tested |
+| ESP32 | builds, not tested | tested |
 | ESP32-S2 | builds, not tested | builds, not tested |
-| ESP32-S3 | builds, not tested | builds, not tested |
+| ESP32-S3 | builds, not tested | tested |
 | ESP32-C3 | builds, not tested | builds, not tested |
 | ESP32-C6 | no, needs core 3 | builds, not tested |
 
+- **Tested** means that real boards passed short tests, also with both chips in one network. The longest run took 15 minutes. See [the results](docs/BOARD_TESTS.md).
 - **Builds, not tested** means that the examples compile for this chip, and that nobody ran them on a real board.
 - Other versions of core 3 should work, but only this one is built. Arduino core 4 is not supported yet.
 - PlatformIO's own ESP32 platform has only core 2. For core 3, use [pioarduino](https://github.com/pioarduino/platform-espressif32).
@@ -123,6 +124,20 @@ Next, look at the [examples](examples/README.md): an LED that shows the connecti
 - **Encrypted.** All messages use AES-128-CCM. [SECURITY.md](SECURITY.md) tells what this protects, and what it does not.
 - **Tells you why.** Each change of a parent, a channel or a root has a reason. The last 32 stay in memory, so you can see in the morning what happened at night.
 
+## When something fails
+
+A message should arrive also when a part of the network does not work. No board has a fixed job, except the root.
+
+| What fails | What the network does |
+|---|---|
+| One message is lost | The radio tries again. A command without an answer is sent again, 3 times by default, and then your program learns that it was not confirmed. A lost status is replaced by the next one. |
+| The board on the way to the root | The boards below it notice the silence or the failed messages, and choose another neighbor. |
+| The root | The boards choose a temporary leader and stay together. When the root is back, they join it again. Statuses reach your program only while the root runs. |
+| The router changes its channel | The root searches for it, and tells all boards to move together. A board that misses this finds the network with a scan. |
+| The router is off | Nobody changes the channel, and the network works without it. The root keeps looking for the router. |
+
+All of this was tested in the simulator. On real boards, all but the last row was tried. The rules are in [PROTOCOL.md](docs/PROTOCOL.md).
+
 ## Limits
 
 - Only one `Node` or `Root` can run on a board at a time, and only one root should be in a network.
@@ -135,15 +150,21 @@ Next, look at the [examples](examples/README.md): an LED that shows the connecti
 
 ## Results
 
-**On real boards:** nothing was measured yet.
+**On real boards**, ESP32 and ESP32-S3 with Arduino core 3.3.9:
 
-| Measurement | Result |
+| Test | Result |
 |---|---|
-| Range, and lost messages | pending |
-| 24 hours with all boards | pending |
-| Processor time and memory | pending |
-| Change of the router's channel at night | pending |
-| Power use and power failure | pending |
+| 6 boards in several rooms, 15 minutes, two runs | The root always had a recent status of every node |
+| 3 boards in a row, and the middle one stops | The last one was connected again after 11 s |
+| The root stops, with 2 and 3 boards | New leader after 1 s and 17 s |
+| A board that plays the router changes its channel 9 times | All boards followed. The root needed 5 to 16 s. 3 statuses were lost, and 400 of 400 commands arrived |
+| Processor time of an ESP32 at 80 MHz, 5 commands per second | At most 1.72% |
+| Memory of an ESP32, with the Wi-Fi | 86 KB for a node, 110 KB for a root with 320 nodes |
+| One hour with 20 commands per second | still running |
+| ESP32-C3, a real home router, a power failure, 24 hours | not tested, planned after the first release |
+| Range and power use | not tested |
+
+The tests found one fault: a node that heard the root well, but that the root heard badly, changed its parent too often. The fix passes in the simulator, and is being tested on boards. [BOARD_TESTS.md](docs/BOARD_TESTS.md) has every test, also the failed ones.
 
 **In the simulator**, with the real network code and a simulated radio:
 
@@ -153,9 +174,9 @@ Next, look at the [examples](examples/README.md): an LED that shows the connecti
 | A board in the middle fails, and the ones below it find another way | 5.0 s |
 | The router changes its channel, and all statuses arrive again | 15.0 s |
 | 20% of the messages get lost for half an hour | 100% of the nodes had a recent status |
-| 320 nodes start at the same moment, and all report | 30.8 s |
+| 320 nodes start at the same moment, and all report | 41.6 s |
 
-By calculation, 20 nodes that report 16 bytes every 5 seconds over 3 hops use 2.5% of the channel. [COST.md](docs/COST.md) has more, and [SCENARIOS.md](docs/SCENARIOS.md) has all 27 situations.
+By calculation, 20 nodes that report 16 bytes every 5 seconds over 3 hops use 2.5% of the channel. [COST.md](docs/COST.md) has more, and [SCENARIOS.md](docs/SCENARIOS.md) has all situations.
 
 ## Documentation
 
@@ -168,6 +189,7 @@ By calculation, 20 nodes that report 16 bytes every 5 seconds over 3 hops use 2.
 | [Protocol](docs/PROTOCOL.md) | Every byte on the air, and the rules of the network |
 | [Architecture](docs/ARCHITECTURE.md) | How the code is built |
 | [Simulator](docs/SIMULATOR.md) and [scenarios](docs/SCENARIOS.md) | How the network is tested without boards |
+| [Tests on real boards](docs/BOARD_TESTS.md) | What passed, what failed, and what was not tried |
 | [Contributing](CONTRIBUTING.md) | How to build, test and send a change |
 | [Changelog](CHANGELOG.md) | What is new |
 

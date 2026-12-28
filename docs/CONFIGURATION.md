@@ -108,8 +108,8 @@ of your Wi-Fi, because every node holds this one.
 | `task.priority` | `kAutoTask`, now 10 | 1 to 24 |
 | `task.core` | `kAnyCore` | 0, 1 or `kAnyCore` |
 
-This is the task that runs the network. The automatic values are a first guess, and
-will change after measurements on real boards. Your `on...()` functions run in
+This is the task that runs the network. On an ESP32, about 4000 of the
+6144 bytes stayed unused in a [test](BOARD_TESTS.md). The automatic values can still change. Your `on...()` functions run in
 another task, which has no settings. It has a stack of 8192 bytes.
 
 ### Logger and own classes
@@ -189,8 +189,8 @@ of a network. The tables are in [COST.md](COST.md).
 | More hops, from a higher `minRssi` for example | each hop sends every status again |
 | 8 more nodes | one more byte in the BEACON of each board, once in a round |
 
-**Memory.** These numbers come from the code. The free memory of a real board was not
-measured yet. `begin()` takes all memory, and returns `Error::NoMemory` if there is
+**Memory.** The numbers in this table come from the code. On an ESP32, a node and the
+Wi-Fi used 86 KB together, and a root for 320 nodes 110 KB, see [BOARD_TESTS.md](BOARD_TESTS.md). `begin()` takes all memory, and returns `Error::NoMemory` if there is
 not enough.
 
 | Setting | Memory |

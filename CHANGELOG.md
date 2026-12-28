@@ -8,7 +8,7 @@ A release that changes the radio protocol says so. Boards with different protoco
 
 This will be the first release, 0.1.0. Radio protocol: version 1.
 
-No real board has run the library yet.
+The ESP32 and the ESP32-S3 passed short tests with Arduino core 3.3.9. Not tested on hardware yet: the ESP32-C3, S2 and C6, Arduino core 2, a real home router, a power failure, and a run of many hours. See [BOARD_TESTS.md](docs/BOARD_TESTS.md).
 
 ### Added
 

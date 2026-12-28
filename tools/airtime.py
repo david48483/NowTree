@@ -439,7 +439,7 @@ All nodes on one channel share the same airtime. This page shows how much of it
 NowTree uses, so you can choose a round length and a status size.
 
 **All numbers here are theory.** They come from a formula, and one table compares
-it with a simulation. Nothing was measured on real boards yet.
+it with a simulation. These times were not measured on real boards yet.
 
 To calculate your own network, run:
 

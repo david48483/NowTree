@@ -3,7 +3,7 @@
 This page describes the bytes that nodes send to each other, how they are
 protected, and the rules of the network. All numbers are little-endian. All sizes are in bytes.
 
-The rules were tested in a simulator. No real board has run them yet.
+The rules were tested in a simulator, and in short tests on [real boards](BOARD_TESTS.md).
 
 ## Words
 
