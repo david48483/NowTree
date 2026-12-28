@@ -2,8 +2,8 @@
  * @file FrameRing.cpp
  * @brief Stores messages of different sizes in one block of memory.
  *
- * Each message is saved as its size (2 bytes), the next board (6 bytes) and its
- * bytes.
+ * Each message is saved as its size (2 bytes), its note (2 bytes), the other
+ * board (6 bytes) and its bytes.
  */
 #include "FrameRing.h"
 
@@ -15,7 +15,7 @@ namespace internal {
 namespace {
 
 /// Bytes in front of each message.
-constexpr size_t kPrefixBytes = 2 + kMacBytes;
+constexpr size_t kPrefixBytes = 4 + kMacBytes;
 
 }  // namespace
 
@@ -56,11 +56,12 @@ void FrameRing::get(size_t position, uint8_t* target, size_t size) const {
   std::memcpy(target + first, bytes_, size - first);
 }
 
-bool FrameRing::push(const MacAddress& to, const uint8_t* data, size_t size) {
+bool FrameRing::push(const MacAddress& to, const uint8_t* data, size_t size, uint16_t note) {
   if (size == 0 || size > UINT16_MAX || size + kPrefixBytes > capacity_ - used_) {
     return false;
   }
-  const uint8_t raw[2] = {static_cast<uint8_t>(size & 0xFFU), static_cast<uint8_t>(size >> 8U)};
+  const uint8_t raw[4] = {static_cast<uint8_t>(size & 0xFFU), static_cast<uint8_t>(size >> 8U),
+                          static_cast<uint8_t>(note & 0xFFU), static_cast<uint8_t>(note >> 8U)};
   put(used_, raw, sizeof(raw));
   put(used_ + sizeof(raw), to.bytes, kMacBytes);
   put(used_ + kPrefixBytes, data, size);
@@ -69,11 +70,11 @@ bool FrameRing::push(const MacAddress& to, const uint8_t* data, size_t size) {
   return true;
 }
 
-size_t FrameRing::front(MacAddress& to, uint8_t* data, size_t capacity) const {
+size_t FrameRing::front(MacAddress& to, uint8_t* data, size_t capacity, uint16_t* note) const {
   if (count_ == 0) {
     return 0;
   }
-  uint8_t raw[2] = {0, 0};
+  uint8_t raw[4] = {0, 0, 0, 0};
   get(0, raw, sizeof(raw));
   const size_t size = raw[0] | static_cast<size_t>(raw[1]) << 8U;
   if (size > capacity) {
@@ -81,6 +82,9 @@ size_t FrameRing::front(MacAddress& to, uint8_t* data, size_t capacity) const {
   }
   get(sizeof(raw), to.bytes, kMacBytes);
   get(kPrefixBytes, data, size);
+  if (note != nullptr) {
+    *note = static_cast<uint16_t>(raw[2] | raw[3] << 8U);
+  }
   return size;
 }
 

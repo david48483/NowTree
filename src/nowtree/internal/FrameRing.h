@@ -47,18 +47,20 @@ class FrameRing {
    * @param to    The next board, or zero for a broadcast.
    * @param data  The message. It is copied.
    * @param size  Its size in bytes, up to 65535.
+   * @param note  Any number. front() gives it back.
    * @return false if there is no room. Then nothing changes.
    */
-  bool push(const MacAddress& to, const uint8_t* data, size_t size);
+  bool push(const MacAddress& to, const uint8_t* data, size_t size, uint16_t note = 0);
 
   /**
    * @brief Copies the first message. It stays in the queue.
    * @param[out] to      Gets the next board, or zero for a broadcast.
    * @param[out] data    Gets the message.
    * @param capacity     Number of bytes that fit in data.
+   * @param[out] note    Gets the number that was given to push(). Can be null.
    * @return Size of the message, or 0 if the queue is empty or it does not fit.
    */
-  size_t front(MacAddress& to, uint8_t* data, size_t capacity) const;
+  size_t front(MacAddress& to, uint8_t* data, size_t capacity, uint16_t* note = nullptr) const;
 
   /// Removes the first message. Nothing happens if the queue is empty.
   void pop();

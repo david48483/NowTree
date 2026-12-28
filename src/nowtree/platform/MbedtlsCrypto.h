@@ -22,8 +22,12 @@ namespace platform {
  */
 class MbedtlsCrypto : public ICrypto {
  public:
-  /// Creates the object without a key.
-  MbedtlsCrypto();
+  /**
+   * @brief Creates the object without a key.
+   * @param pause  Called again and again during deriveKey(), or null. On a board
+   *               it lets other tasks run, because the calculation is long.
+   */
+  explicit MbedtlsCrypto(void (*pause)() = nullptr);
   ~MbedtlsCrypto() override;
   MbedtlsCrypto(const MbedtlsCrypto&) = delete;             ///< Not allowed: it holds a key.
   MbedtlsCrypto& operator=(const MbedtlsCrypto&) = delete;  ///< Not allowed: it holds a key.
@@ -43,6 +47,7 @@ class MbedtlsCrypto : public ICrypto {
  private:
   mbedtls_ccm_context context_;  ///< Holds the prepared key.
   bool hasKey_;                  ///< True after setKey() succeeded.
+  void (*pause_)();              ///< Called during deriveKey(), or null.
 };
 
 }  // namespace platform
