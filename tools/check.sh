@@ -2,7 +2,7 @@
 # Checks the code without building it for a board. CI runs the same script.
 #
 #   tools/check.sh          run every check
-#   tools/check.sh format   run one check: format, version, tidy or docs
+#   tools/check.sh format   run one check: format, version, headers, tidy or docs
 #
 # Needs clang-format 18, clang-tidy 18, Doxygen 1.9.8 and libmbedtls-dev.
 # Other versions can give different results.
@@ -36,6 +36,11 @@ check_version() {
   fi
 }
 
+# The core and the public headers must work without a board.
+check_headers() {
+  python3 tools/check_headers.py
+}
+
 # Code in platform/ needs the ESP32 headers, so only the board builds check it.
 # MbedtlsCrypto is the exception. It uses only mbedTLS.
 check_tidy() {
@@ -59,7 +64,7 @@ check_docs() {
 }
 
 if [[ $# -eq 0 ]]; then
-  set -- format version tidy docs
+  set -- format version headers tidy docs
 fi
 for check in "$@"; do
   echo "== $check"

@@ -15,7 +15,7 @@ Ubuntu 24.04 has the right versions of these tools.
 ```sh
 pio test -e native -e native17 -e native_asan   # unit tests
 pio run -e esp32c3-core3                        # build an example for one board
-tools/check.sh                                  # format, clang-tidy and docs
+tools/check.sh                                  # format, headers, clang-tidy and docs
 ```
 
 GitHub Actions runs the same checks on every push, and builds every example for every board.

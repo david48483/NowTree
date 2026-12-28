@@ -20,6 +20,8 @@ Checks: >
 WarningsAsErrors: "*"
 HeaderFilterRegex: "/(src|sim)/"
 CheckOptions:
+  # An interface only needs a virtual destructor.
+  cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor: true
   readability-identifier-naming.NamespaceCase: lower_case
   readability-identifier-naming.ClassCase: CamelCase
   readability-identifier-naming.StructCase: CamelCase
