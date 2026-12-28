@@ -924,6 +924,13 @@ def set_speed(bench, options):
                     f"{board.name}: {board.id.get('mhz')} MHz, role {board.id.get('role')}")
 
 
+def make_nodes(bench, _options):
+    """Makes boards into nodes that work without a computer."""
+    bench.set_up({board: {"role": "node", "hear": "", "mhz": "160"} for board in bench.boards})
+    for board in bench.boards:
+        bench.check(True, f"{board.name} is a node now. You can move it to another power supply")
+
+
 def make_parser():
     """Describes the command line."""
     parser = argparse.ArgumentParser(prog="bench", description="Tests a network of real boards.")
@@ -956,6 +963,7 @@ def make_parser():
     run.add_argument("--mhz", type=int, choices=(80, 160), default=160, help="processor speed")
     add("speed", set_speed, "change the processor speed, to measure the current").add_argument(
         "--mhz", type=int, choices=(80, 160), required=True, help="processor speed")
+    add("node", make_nodes, "make boards into nodes that need only power, and no computer")
     report = commands.add_parser("report", help="show the report of a long test again")
     report.add_argument("folder", nargs="?", help="folder in bench-logs. Default: the last run")
     return parser

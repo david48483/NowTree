@@ -47,4 +47,4 @@ In one room all boards hear each other, so every node would choose the root as i
 - **Restarts**: a crash, a watchdog reset or low voltage fails. If you disconnect a board yourself, that is only counted.
 - **Memory**: a board fails if it loses 1 KB or more between the first and the last quarter of the test.
 
-A node without a USB cable is also in the report, because its status has its uptime and its free memory. It keeps its role after a restart, so you can put it in another room.
+A node without a USB cable is also in the report, because its status has its uptime and its free memory. To add such nodes, connect each one and run `bench flash COM5` and `bench node COM5`. Then give it any power supply, also in another room. It keeps its role after a restart. Do this only for long tests, because these nodes also join the network of the short ones.

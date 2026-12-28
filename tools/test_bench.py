@@ -281,6 +281,10 @@ class Tests(unittest.TestCase):
     def test_memory(self):
         self.assertTrue(self.run_tool("memory"), self.text())
 
+    def test_a_board_becomes_a_node(self):
+        self.assertTrue(self.run_tool("node", boards=2), self.text())
+        self.assertEqual({"node"}, {board.role for board in self.air.boards})
+
     def test_a_long_run_passes(self):
         self.assertTrue(self.run_tool("run", "--hours", "2"), self.text())
         folder = next(tool.LOGS.glob("*-run"))
