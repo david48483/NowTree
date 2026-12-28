@@ -118,11 +118,14 @@ jobs:
         include:
           - core: core2
             envs: -e esp32-core2 -e esp32s2-core2 -e esp32s3-core2 -e esp32c3-core2
+            bench: -e bench-esp32s3-core2 -e bench-esp32c3-core2
           # The two core 3 compilers together do not fit on the runner's disk.
           - core: core3-xtensa
             envs: -e esp32-core3 -e esp32s2-core3 -e esp32s3-core3
+            bench: -e bench-esp32s3-core3
           - core: core3-riscv
             envs: -e esp32c3-core3 -e esp32c6-core3
+            bench: -e bench-esp32c3-core3
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -157,6 +160,8 @@ jobs:
           done
       - name: Build the board tests, without running them
         run: pio test --without-uploading --without-testing ${{ matrix.envs }}
+      - name: Build the test of a whole network
+        run: pio run ${{ matrix.bench }}
       - name: Delete downloads that the cache does not need
         if: runner.environment == 'github-hosted'
         run: |
