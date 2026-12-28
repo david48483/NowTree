@@ -24,6 +24,7 @@ pio test -e native -e native17 -e native_asan   # unit tests
 setarch -R pio test -e native_tsan              # mistakes between tasks (Linux only)
 pio run -e esp32c3-core3                        # build an example for one board
 tools/check.sh                                  # format, versions, headers, clang-tidy and docs
+python3 tools/check_package.py                  # the files in the package that users install
 ```
 
 GitHub Actions runs the same checks on every push, and builds every example for every board. It also runs the [scenarios](docs/SCENARIOS.md), which take some minutes:
