@@ -4,7 +4,8 @@
 It does three checks:
 
 1. Every C++ block that includes NowTree.h compiles on this computer. Nothing is
-   linked or run. A small replacement stands in for Serial and other Arduino names.
+   linked or run. A small replacement stands in for Arduino.h. So a program that
+   uses Serial but does not include Arduino.h fails, like in PlatformIO.
 2. Every link to a file or to a title in this repository leads somewhere. Links to
    web sites are not checked.
 3. Every setting in Config.h is in docs/CONFIGURATION.md.
@@ -16,9 +17,11 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ARDUINO = """
+#pragma once
 #include <cstdint>
 struct FakeSerial {
   void begin(unsigned long) {}
@@ -102,10 +105,12 @@ def check_programs(root):
             if language != "cpp" or "#include <NowTree.h>" not in code:
                 continue
             count += 1
-            result = subprocess.run(
-                [compiler, "-std=c++11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only",
-                 f"-I{root / 'src'}", "-x", "c++", "-"],
-                input=ARDUINO + code, capture_output=True, text=True, check=False)
+            with tempfile.TemporaryDirectory() as folder:
+                Path(folder, "Arduino.h").write_text(ARDUINO, encoding="utf-8")
+                result = subprocess.run(
+                    [compiler, "-std=c++11", "-Wall", "-Wextra", "-Werror", "-fsyntax-only",
+                     f"-I{root / 'src'}", f"-I{folder}", "-x", "c++", "-"],
+                    input=code, capture_output=True, text=True, check=False)
             if result.returncode != 0:
                 problems.append(f"{page.relative_to(root)}: a program does not compile\n"
                                 f"{result.stderr}")

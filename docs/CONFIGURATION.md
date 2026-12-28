@@ -4,6 +4,7 @@ Only the network name and password are required. Every other setting has a
 default that works.
 
 ```cpp
+#include <Arduino.h>
 #include <NowTree.h>
 
 nowtree::Error startRoot(nowtree::Root& root) {
