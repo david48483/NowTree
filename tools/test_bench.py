@@ -63,13 +63,14 @@ class FakePort:
     def __init__(self, air, clock, name, mac, chip="ESP32-C3", arduino="3.3.9"):
         self.air, self.clock, self.name, self.mac = air, clock, name, mac
         self.chip, self.arduino = chip, arduino
-        self.settings = {"role": "off", "hear": "", "wifi": "", "mhz": "160"}
+        self.settings = {"role": "off", "hear": "", "poor": "", "wifi": "", "mhz": "160"}
         self.output = b""
         self.loses_statuses = False
         self.repeats_commands = False
         self.leaks = 0
         self.busy = 1
         self.poor = False
+        self.learns = True
         self.sent = self.load = self.got = 0
         self.numbers = {}
         self.follows = True
@@ -101,6 +102,8 @@ class FakePort:
     def report(self):
         tree = self.air.tree()
         parent, distance = tree.get(self, (None, 0))
+        if self.settings["poor"] and self.learns:
+            parent, distance = self.air.boards[1], 2
         leaderless = [b for b in self.air.boards if b.role == "node" and b not in tree]
         if self in leaderless and leaderless[0] is not self:
             parent, distance = leaderless[0], 1
@@ -314,6 +317,16 @@ class Tests(unittest.TestCase):
     def test_a_long_run_with_load(self):
         self.assertTrue(self.run_tool("run", "--hours", "1", "--load", "20"), self.text())
         self.assertRegex(self.text(), r"Commands: \d+ sent")
+
+    def test_poor_way_to_the_root(self):
+        self.assertTrue(self.run_tool("poor"), self.text())
+        self.assertEqual("", self.air.boards[2].settings["poor"])
+
+    def test_poor_fails_if_the_node_stays(self):
+        def change(ports):
+            ports[2].learns = False
+        self.assertFalse(self.run_tool("poor", change=change))
+        self.assertIn("100% of the time", self.text())
 
     def test_cpu(self):
         self.assertTrue(self.run_tool("cpu"), self.text())

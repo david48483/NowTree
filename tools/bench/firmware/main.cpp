@@ -11,6 +11,7 @@
  *     id                  print the address and the settings
  *     set role=node       off, node, root or router
  *     set hear=MAC,MAC    use only messages of these boards. Empty: use all
+ *     set poor=MAC        every third message to this board fails. Empty: none
  *     set wifi=HEX:HEX    name and password of the router. Empty: no router
  *     set mhz=80          speed of the processor
  *     restart             the new settings work after a restart
@@ -115,6 +116,7 @@ unsigned long number(uint64_t value) {
 struct Settings {
   String role;
   String hear;
+  String poor;
   String wifi;
   uint32_t mhz;
 } settings;
@@ -125,13 +127,14 @@ void loadSettings() {
   // A new board is a node, so it needs only power after the program is on it.
   settings.role = saved.getString("role", "node");
   settings.hear = saved.getString("hear", "");
+  settings.poor = saved.getString("poor", "");
   settings.wifi = saved.getString("wifi", "");
   settings.mhz = saved.getString("mhz", "160").toInt();
   saved.end();
 }
 
 bool saveSetting(const String& name, const String& value) {
-  if (name != "role" && name != "hear" && name != "wifi" && name != "mhz") {
+  if (name != "role" && name != "hear" && name != "poor" && name != "wifi" && name != "mhz") {
     return false;
   }
   Preferences saved;
@@ -186,6 +189,14 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
   /** @brief Adds a board to the list. Call it before begin(). An empty list means all. */
   void hear(const nowtree::MacAddress& address) { allowed_.push_back(address); }
 
+  /**
+   * @brief Makes the way to one board poor, but not the way back. Call it before begin().
+   *
+   * Every third message goes to an address that no board has. So ESP-NOW really tries, and
+   * really fails.
+   */
+  void makePoor(const nowtree::MacAddress& address) { poor_ = address; }
+
   /** @brief Copies the links, and starts to measure again. Returns their number. */
   size_t takeLinks(Link (&links)[kMaxNodes]) {
     const std::lock_guard<std::mutex> lock(mutex_);
@@ -212,6 +223,10 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
   nowtree::Error send(const nowtree::MacAddress& to, const uint8_t* data, size_t size) override {
     // Before the send, because the result can come before send() returns.
     startSend(to, size);
+    if (!poor_.isZero() && to == poor_ && ++poorSends_ % 3 == 0) {
+      // A local address. No ESP32 has one from the factory.
+      return radio_.send(nowtree::MacAddress{{0x02, 0, 0, 0, 0, 0x01}}, data, size);
+    }
     return radio_.send(to, data, size);
   }
   nowtree::Error broadcast(const uint8_t* data, size_t size) override {
@@ -283,6 +298,8 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
 
   nowtree::platform::Esp32Radio radio_;
   std::vector<nowtree::MacAddress> allowed_;
+  nowtree::MacAddress poor_ = {};
+  uint32_t poorSends_ = 0;
   nowtree::IRadioListener* listener_ = nullptr;
   std::mutex mutex_;  // For all below. The radio calls from another task.
   Link links_[kMaxNodes] = {};
@@ -292,19 +309,32 @@ class BenchRadio : public nowtree::IRadio, private nowtree::IRadioListener {
   int64_t sendStartUs_ = 0;
 };
 
-/** @brief Reads the list of the hear setting into the radio. */
-bool fillRadio(BenchRadio& radio, const String& list) {
+/** @brief Reads an address like 24:6F:28:00:00:01. */
+bool readAddress(const String& text, nowtree::MacAddress& address) {
+  unsigned part[nowtree::kMacBytes] = {};
+  if (sscanf(text.c_str(), "%x:%x:%x:%x:%x:%x", &part[0], &part[1], &part[2], &part[3], &part[4],
+             &part[5]) != static_cast<int>(nowtree::kMacBytes)) {
+    return false;
+  }
+  for (size_t i = 0; i < nowtree::kMacBytes; ++i) {
+    address.bytes[i] = static_cast<uint8_t>(part[i]);
+  }
+  return true;
+}
+
+/** @brief Reads the hear and poor settings into the radio. */
+bool fillRadio(BenchRadio& radio, const String& list, const String& poor) {
+  nowtree::MacAddress poorAddress = {};
+  if (poor.length() > 0 && !readAddress(poor, poorAddress)) {
+    return false;
+  }
+  radio.makePoor(poorAddress);
   for (int start = 0; start < static_cast<int>(list.length());) {
     int end = list.indexOf(',', start);
     end = end < 0 ? list.length() : end;
     nowtree::MacAddress address = {};
-    unsigned part[nowtree::kMacBytes] = {};
-    if (sscanf(list.substring(start, end).c_str(), "%x:%x:%x:%x:%x:%x", &part[0], &part[1],
-               &part[2], &part[3], &part[4], &part[5]) != static_cast<int>(nowtree::kMacBytes)) {
+    if (!readAddress(list.substring(start, end), address)) {
       return false;
-    }
-    for (size_t i = 0; i < nowtree::kMacBytes; ++i) {
-      address.bytes[i] = static_cast<uint8_t>(part[i]);
     }
     radio.hear(address);
     start = end + 1;
@@ -388,7 +418,7 @@ bool fillConfig(Config& config) {
   config.network.name = kNetworkName;
   config.network.password = kNetworkPassword;
   config.platform.radio = &benchRadio;
-  return fillRadio(benchRadio, settings.hear);
+  return fillRadio(benchRadio, settings.hear, settings.poor);
 }
 
 void startNetwork() {

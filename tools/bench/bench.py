@@ -363,7 +363,7 @@ class Bench:
         plan = {}
         for board in self.boards:
             role = "root" if board is root else "node" if board in nodes else "off"
-            plan[board] = {"role": role, "hear": "", **settings}
+            plan[board] = {"role": role, "hear": "", "poor": "", **settings}
         self.set_up(plan)
 
     def make_chain(self, boards, **settings):
@@ -592,10 +592,8 @@ def change_channel(bench, root, router, known, channel, pause):
     how = f"after {pause} s without a signal" if pause else "without a break"
     bench.say(f"The router goes to channel {channel}, {how}:")
     start = len(root.lines)
-    before = {mac: number(v, "number") for _, v in root.since(0, "status")
-              if (mac := v.get("from")) in known}
+    before = {v.get("from"): when for when, v in root.since(0, "status")}
     mark = len(router.lines)
-    begin = bench.clock.now()
     router.send(f"channel {channel} {pause}")
     if bench.wait(lambda: router.last("router", mark), pause + 10) is None:
         raise BenchError("The router did not answer.")
@@ -625,13 +623,44 @@ def change_channel(bench, root, router, known, channel, pause):
         if not times:
             bench.check(False, f"{mac}: no status in {CHANNEL_LIMIT_S} s")
             continue
-        got = [v for _, v in root.since(start, "status") if v.get("from") == mac]
-        missing = max(number(got[-1], "number") - before[mac] - len(got), 0)
-        points = [begin] + [when for when, v in root.since(start, "status") if v.get("from") == mac]
-        gap = max(b - a for a, b in zip(points, points[1:]))
+        points = [before[mac]] + [when for when, v in root.since(start, "status")
+                                  if v.get("from") == mac]
+        gaps = [b - a for a, b in zip(points, points[1:])]
+        gap = max(gaps)
+        # The numbers in the statuses do not help. A node can send one number two times and
+        # skip the next one, because its program and the library count the 5 seconds apart.
+        missing = sum(max(round(g / ROUND_S) - 1, 0) for g in gaps)
         bench.check(times[0] - back <= CHANNEL_LIMIT_S,
                     f"{mac}: first status {times[0] - moved:.0f} s after the root moved, "
-                    f"longest gap {gap:.0f} s, {missing} statuses did not arrive")
+                    f"longest gap {gap:.0f} s, {missing} rounds without a status")
+
+
+def test_poor(bench, options):
+    """The way from one node to the root is poor. The node must use the other node."""
+    need(bench, 3)
+    root, middle, node = bench.boards[:3]
+    bench.make_network(root, [middle, node], mhz="160")
+    bench.set_up({node: {"role": "node", "poor": root.mac}})
+    try:
+        bench.say(f"Every third message from {node.name} to the root fails. "
+                  f"The test takes {options.minutes} minutes.")
+        if not bench.check_connected([root, middle, node], 120):
+            return
+        mark, before = len(node.lines), len(root.lines)
+        bench.pump(options.minutes * 60)
+        parents = [v.get("parent") for _, v in node.since(mark, "state")]
+        changes = sum(a != b for a, b in zip(parents, parents[1:]))
+        direct = parents.count(root.mac)
+        bench.check(changes <= 2 + options.minutes // 10, f"{changes} changes of the parent")
+        # It has to learn first, and that takes about two minutes.
+        bench.check(direct <= 0.5 * len(parents),
+                    f"the root was the parent for {100 * direct / max(len(parents), 1):.0f}% "
+                    "of the time")
+        times = [when for when, v in root.since(before, "status") if v.get("from") == node.mac]
+        gap = max((b - a for a, b in zip(times, times[1:])), default=options.minutes * 60)
+        bench.check(gap <= FRESH_S, f"longest gap between two statuses {gap:.0f} s")
+    finally:
+        bench.set_up({node: {"role": "node", "poor": ""}})
 
 
 def test_cpu(bench, options):
@@ -1138,6 +1167,8 @@ def make_parser():
     add("router", test_router, "you change the channel of the router")
     add("channels", test_channels, "one board is a router and changes its channel").add_argument(
         "--times", type=int, default=9, help="number of changes")
+    add("poor", test_poor, "messages from one node to the root fail, so it needs another way"
+        ).add_argument("--minutes", type=int, default=10, help="length of the test")
     cpu = add("cpu", test_cpu, "measure the processor time of the library")
     cpu.add_argument("--load", type=int, default=5, help="commands per second")
     cpu.add_argument("--seconds", type=int, default=60, help="length of each measurement")
