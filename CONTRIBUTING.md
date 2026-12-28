@@ -20,7 +20,8 @@ Ubuntu 24.04 has the right versions of these tools.
 ## Check your change
 
 ```sh
-pio test -e native -e native17 -e native_asan -e native_tsan   # unit tests
+pio test -e native -e native17 -e native_asan   # unit tests
+setarch -R pio test -e native_tsan              # mistakes between tasks (Linux only)
 pio run -e esp32c3-core3                        # build an example for one board
 tools/check.sh                                  # format, versions, headers, clang-tidy and docs
 ```
