@@ -173,6 +173,42 @@ void test_middle_node_fails() {
   std::printf("RESULT 5: children have a new parent after at most %.1f s\n", slowest);
 }
 
+// 33
+void test_weak_way_to_the_root() {
+  size_t most = 0;
+  double least = 1;
+  for (const uint64_t seed : seeds()) {
+    Network net(seed);
+    net.add(0, 0, Network::rootConfig());
+    net.add(20, 0, Network::nodeConfig());
+    const NodeIndex weak = net.add(35, 0, Network::nodeConfig());
+    // The node hears the root well, but every third message to it fails after all tries.
+    net.world.medium().setLinkLoss(weak, 0, 0.87);
+    net.world.routerOn(6);
+    net.world.powerOnAll();
+    net.run(60);
+    const SimTime start = net.world.now();
+    int good = 0;
+    const int samples = 360;
+    for (int i = 0; i < samples; ++i) {
+      net.run(kRound);
+      good += net.core(weak).parent() == addressOf(1) ? 1 : 0;
+    }
+    size_t changes = 0;
+    for (const DiagnosticRecord& record : net.logs[weak]->diagnostics) {
+      changes += record.time >= start && record.event.type == DiagnosticType::ParentChanged;
+    }
+    most = std::max(most, changes);
+    least = std::min(least, static_cast<double>(good) / samples);
+    // It may try the short way again after some minutes, because the way can be better then.
+    CHECK_SEED(changes <= 6, seed);
+    CHECK_SEED(good >= 0.7 * samples, seed);
+  }
+  std::printf(
+      "RESULT 33: at most %u changes of the parent in 30 min, good way %.0f%% of the time\n",
+      static_cast<unsigned>(most), 100 * least);
+}
+
 // 6
 void test_statuses_with_loss() {
   double lowest = 1;
@@ -314,6 +350,7 @@ int main() {
   RUN_SCENARIO(test_root_goes_and_comes_back);
   RUN_SCENARIO(test_root_restarts_fast);
   RUN_SCENARIO(test_middle_node_fails);
+  RUN_SCENARIO(test_weak_way_to_the_root);
   RUN_SCENARIO(test_statuses_with_loss);
   RUN_SCENARIO(test_command_to_one_node_with_loss);
   RUN_SCENARIO(test_command_to_groups);

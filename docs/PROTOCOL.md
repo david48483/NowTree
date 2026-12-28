@@ -335,6 +335,12 @@ sends a BEACON after one and a half rounds, and it asks the parent with a PROBE.
 | Signal less than 10 dB above the limit | 5 for each dB |
 | Runs on battery | 50 |
 | Each child that it already has | 2 |
+| Failed messages to it | 30 for each, up to 240 |
+
+The signal shows only how well a node hears its neighbor. The other direction can be
+much worse, for example with a bad antenna, and then messages fail. This cost goes
+down by 3 with each message that arrives, and by 5 in each minute. So a node stays
+with a longer way that works, and tries the short one again after some minutes.
 
 A new parent must be at least 40 better than the present one, so the tree does
 not jump back and forth. A board with too many children or too many hops, or

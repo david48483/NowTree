@@ -24,11 +24,11 @@ no extra loss. The last column shows the worst of the 20 runs.
 | 10 | A node misses the move | It finds the network alone | 16.8 s |
 | 11 | The router goes away | Nobody changes the channel, and the network works | passed |
 | 12 | A node starts between two islands on different channels | One network | 9.6 s |
-| 13 | Two islands come into range, and no board starts | One network within 3 minutes | 66 s |
+| 13 | Two islands come into range, and no board starts | One network within 3 minutes | 74 s |
 | 14 | Two networks on one channel, with the same name | No message and no channel move crosses over | passed |
 | 15 | Recorded, changed, cut and random messages | None has an effect | 547,190 messages |
 | 16 | 320 nodes in 32 groups, round of 10 s | At least 95% have a status from the last 3 rounds | 100% |
-| 17 | 320 nodes start at the same moment | The network becomes stable | tree after 25.6 s, all statuses after 30.8 s |
+| 17 | 320 nodes start at the same moment | The network becomes stable | tree after 32.2 s, all statuses after 41.6 s |
 | 18 | The router moves while the root is off | The root finds it and moves all nodes | 12.3 s |
 | 19 | The router moves while some nodes are off | They find the network alone | 16.9 s |
 | 20 | The router moves 10 times in 24 hours, 20% loss | No node stays outside, without a restart | 10.1 s for one move |
@@ -44,6 +44,7 @@ no extra loss. The last column shows the worst of the 20 runs.
 | 30 | A node was off for 24 hours | It returns with its own counter, and nobody has to send a LAST_NUMBER | 5.1 s |
 | 31 | Recorded LAST_NUMBER messages, also for a node that was erased again | None changes a counter | 1,920 messages |
 | 32 | A node restarts, and somebody repeats its recorded commands and ASSIGN messages. Half of the runs with 20% loss | No old command runs, and a new one still does | 1,252,500 messages, new command after 7.3 s |
+| 33 | A node hears the root well, but every third message to the root fails. Another board could pass them on | The node uses the other board, at most 6 changes of the parent in 30 minutes | 3 changes, 79% of the time with the other board |
 
 Notes:
 
