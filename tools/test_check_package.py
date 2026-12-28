@@ -3,9 +3,14 @@
 Run: python3 -m unittest discover -s tools -p "test_check_package.py"
 """
 
+import contextlib
+import io
+import subprocess
 import unittest
+from unittest import mock
 
-from check_package import FILES, file_problems, lint_problems
+from check_package import (FILES, LICENSE_DOWNLOAD_ERROR, RETRY_WAITS_SECONDS, file_problems,
+                           lint_problems, run_pack)
 
 TRACKED = [*FILES, "src/NowTree.h", "docs/COST.md", "test/test_main.cpp", ".gitignore"]
 PACKED = [*FILES, "src/NowTree.h", "docs/COST.md"]
@@ -50,6 +55,36 @@ class LintCheck(unittest.TestCase):
     def test_accepts_a_dead_page_only_while_private(self):
         self.assertEqual([], lint_problems(report("LP042"), True))
         self.assertEqual(["NowTree: LP042 Bad."], lint_problems(report("LP042"), False))
+
+
+class PackRetry(unittest.TestCase):
+    """Replaces PlatformIO with a list of results, and does not wait."""
+
+    def attempts(self, *errors):
+        """Packs once. Each error is one failed try, and None is a good one. Counts the tries."""
+        results = [subprocess.CompletedProcess([], int(error is not None), "", error or "")
+                   for error in errors]
+        with mock.patch("subprocess.run", side_effect=results) as run, \
+                mock.patch("time.sleep"), contextlib.redirect_stderr(io.StringIO()):
+            try:
+                run_pack(["pio"])
+            except SystemExit as stop:
+                return run.call_count, str(stop)
+        return run.call_count, None
+
+    def test_tries_again_after_a_failed_download(self):
+        self.assertEqual((2, None), self.attempts(LICENSE_DOWNLOAD_ERROR, None))
+
+    def test_stops_at_once_after_a_real_error(self):
+        count, message = self.attempts("Invalid semantic versioning format")
+        self.assertEqual(1, count)
+        self.assertIn("Invalid semantic versioning format", message)
+
+    def test_gives_up_when_the_download_never_works(self):
+        tries = len(RETRY_WAITS_SECONDS) + 1
+        count, message = self.attempts(*[LICENSE_DOWNLOAD_ERROR] * tries)
+        self.assertEqual(tries, count)
+        self.assertIn(LICENSE_DOWNLOAD_ERROR, message)
 
 
 if __name__ == "__main__":
