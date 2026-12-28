@@ -70,6 +70,19 @@ QUIET_ROUNDS = 2  # Length of one quiet window, in rounds.
 MIN_PAUSE_MS = 1000  # Shortest pause between two quiet windows.
 
 
+# --- Simulated networks ---
+# Printed by "simulator measure". docs/SIMULATOR.md shows how to build it.
+# Nodes, round in seconds, average hops, and channel use in percent.
+SIMULATED = (
+    (10, 5, 1.20, 0.69),
+    (20, 5, 1.55, 1.60),
+    (50, 5, 1.44, 3.80),
+    (100, 5, 1.72, 8.74),
+    (200, 10, 1.51, 8.16),
+    (320, 10, 1.77, 14.84),
+)
+
+
 # --- One message ---
 
 
@@ -321,6 +334,23 @@ def utilization_table():
     return rows
 
 
+def simulation_table():
+    """The formula next to the channel use that the simulator measured."""
+    rows = [("Nodes", "Round", "H", "Formula", "Measured in simulation")]
+    for nodes, round_s, hops, measured in SIMULATED:
+        formula = utilization(nodes, hops, round_s) * 100
+        rows.append(
+            (
+                str(nodes),
+                f"{round_s} s",
+                f"{hops:.2f}",
+                f"{formula:.1f}%",
+                f"{measured:.1f}%",
+            )
+        )
+    return rows
+
+
 def max_nodes_table():
     """Largest network, by hops and round length."""
     rows = [("Network", "Every 5 s", "Every 10 s", "Every 30 s")]
@@ -408,8 +438,8 @@ def document():
 All nodes on one channel share the same airtime. This page shows how much of it
 NowTree uses, so you can choose a round length and a status size.
 
-**All numbers here are theory.** They come from a formula. Nothing was measured
-on real boards yet.
+**All numbers here are theory.** They come from a formula, and one table compares
+it with a simulation. Nothing was measured on real boards yet.
 
 To calculate your own network, run:
 
@@ -469,6 +499,20 @@ round.
 {markdown(utilization_table())}
 
 Bold means above the {MAX_UTILIZATION:.0%} limit.
+
+### Compared with the simulation
+
+The simulator runs the real network code, with a simulated radio. Each network
+ran for 10 minutes after its start, without losses. The formula uses the average
+number of hops of the same network.
+
+{markdown(simulation_table())}
+
+The simulation uses a little more than the formula. The formula does not count
+the beacons of the root, and a JOIN that every node repeats every few minutes.
+
+The simulator counts the air time of each message with the same formula. So this
+checks how many messages the network sends, and not how long one of them takes.
 
 ## Largest network
 

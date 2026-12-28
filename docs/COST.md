@@ -5,8 +5,8 @@
 All nodes on one channel share the same airtime. This page shows how much of it
 NowTree uses, so you can choose a round length and a status size.
 
-**All numbers here are theory.** They come from a formula. Nothing was measured
-on real boards yet.
+**All numbers here are theory.** They come from a formula, and one table compares
+it with a simulation. Nothing was measured on real boards yet.
 
 To calculate your own network, run:
 
@@ -94,6 +94,27 @@ round.
 | H=4, every 10 s | 0.8% | 1.6% | 4.0% | 8.0% | 16.1% | 26.2% |
 
 Bold means above the 30% limit.
+
+### Compared with the simulation
+
+The simulator runs the real network code, with a simulated radio. Each network
+ran for 10 minutes after its start, without losses. The formula uses the average
+number of hops of the same network.
+
+| Nodes | Round | H | Formula | Measured in simulation |
+|---|---|---|---|---|
+| 10 | 5 s | 1.20 | 0.7% | 0.7% |
+| 20 | 5 s | 1.55 | 1.5% | 1.6% |
+| 50 | 5 s | 1.44 | 3.7% | 3.8% |
+| 100 | 5 s | 1.72 | 8.4% | 8.7% |
+| 200 | 10 s | 1.51 | 7.9% | 8.2% |
+| 320 | 10 s | 1.77 | 14.4% | 14.8% |
+
+The simulation uses a little more than the formula. The formula does not count
+the beacons of the root, and a JOIN that every node repeats every few minutes.
+
+The simulator counts the air time of each message with the same formula. So this
+checks how many messages the network sends, and not how long one of them takes.
 
 ## Largest network
 
