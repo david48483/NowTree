@@ -53,6 +53,7 @@ check_tidy() {
 
 check_docs() {
   local missing
+  python3 tools/check_docs.py
   # Doxygen gives no warning for a file without a file comment.
   missing=$(list_files 'src/*.h' 'src/*.cpp' | xargs -r grep -L '@file' || true)
   if [[ -n "$missing" ]]; then

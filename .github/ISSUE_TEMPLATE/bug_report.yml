@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as the documentation says
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove your passwords before you send this. For a security problem, use the Security tab and not this form.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens?
+      description: Tell also what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      description: The shortest sketch that shows the problem, or the name of an example and what you changed.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of NowTree
+      description: The value of NOWTREE_VERSION, or the commit.
+    validations:
+      required: true
+  - type: input
+    id: boards
+    attributes:
+      label: Boards
+      description: Name and chip of each kind of board, and how many.
+      placeholder: 1 x ESP32-S3 as root, 5 x ESP32-C3 as nodes
+    validations:
+      required: true
+  - type: input
+    id: core
+    attributes:
+      label: Version of the Arduino core
+      placeholder: 3.3.9, with PlatformIO
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: |
+        The serial output, the events of `history()`, and the result of `lastDisconnect()`. They often show the reason.
+      render: text

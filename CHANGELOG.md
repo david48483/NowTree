@@ -1,12 +1,21 @@
 # Changelog
 
+All changes that users can notice are here. The versions follow [Semantic Versioning](https://semver.org).
+
+A release that changes the radio protocol says so. Boards with different protocol versions cannot talk to each other.
+
 ## Unreleased
 
-- Project setup: build, tests and code checks.
+This will be the first release, 0.1.0. Radio protocol: version 1.
+
+No real board has run the library yet.
+
+### Added
+
+- Network core: a tree that repairs itself, a temporary leader when the root is missing, statuses, commands to one node or to groups, and channel moves. It is tested in a simulator, with up to 320 nodes.
+- Encryption of all messages, and protection against repeated messages.
+- ESP32 support: radio, router connection and saved keys, for Arduino core 2.0.17 and 3.x. It compiles for the ESP32, S2, S3, C3 and C6.
+- ESP-NOW V2, for a status of up to 1431 bytes.
+- Diagnostics: each change in the network with its reason, and a history of the last 32.
 - Examples: BasicNode, BasicRoot, RootMqtt, GroupCommands and SavedConfig.
-- Network core: tree, statuses, commands, groups and channel moves. It runs only in the
-  simulator so far, and not on boards.
-- Network core: tree, statuses, commands, groups and channel moves. It is tested in
-  the simulator.
-- ESP32 support: radio, router connection and saved keys, for Arduino core 2.0.17 and 3.x. It
-  compiles for all boards, but no real board has run it yet.
+- Pages about the settings, the protocol, the radio cost, the security and the code.
