@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,6 +40,10 @@ FILES = ("library.json", "library.properties", "LICENSE", "README.md", "CHANGELO
 
 # arduino-lint: the url in library.properties does not open.
 DEAD_URL_RULE = "LP042"
+
+# PlatformIO downloads the list of license names each time it packs, and does not try again.
+LICENSE_DOWNLOAD_ERROR = "Could not load SPDX licenses"
+RETRY_WAITS_SECONDS = (5, 15, 30)
 
 
 def file_problems(packed, tracked):
@@ -60,13 +65,25 @@ def lint_problems(report, private):
     return problems
 
 
+def run_pack(command):
+    """Runs the pack command. Only a failed download of the license list starts it again."""
+    for wait in (*RETRY_WAITS_SECONDS, None):
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        if result.returncode == 0:
+            return
+        output = result.stdout + result.stderr
+        if wait is None or LICENSE_DOWNLOAD_ERROR not in output:
+            sys.exit(f"PlatformIO could not pack the library.\n{output}")
+        print(f"The license list did not download. Next try in {wait} seconds.", file=sys.stderr)
+        time.sleep(wait)
+
+
 def pack():
     """Packs the library. Returns the package file and the names of the files in it."""
     shutil.rmtree(BUILD, ignore_errors=True)
     BUILD.mkdir(parents=True)
     package = BUILD / "NowTree.tar.gz"
-    subprocess.run(["pio", "pkg", "pack", "--output", package, ROOT], check=True,
-                   stdout=subprocess.DEVNULL)
+    run_pack(["pio", "pkg", "pack", "--output", package, ROOT])
     with tarfile.open(package) as archive:
         archive.extractall(BUILD / "NowTree", filter="data")
         return package, [member.name for member in archive.getmembers() if not member.isdir()]
