@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
 
 # A new push stops the older run of the same branch.
@@ -18,8 +19,50 @@ env:
   ARDUINO_LINT_SHA256: 181671ca174988f2601e1cdf2b40a552682db8eaa047de33117e67e70338b63e
 
 jobs:
+  # A merge often gives main the same files that the pull request already had.
+  # When a run with exactly the same files passed before, the other jobs are
+  # skipped. A manual run never skips them.
+  tested:
+    name: Look for a run with the same files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.find.outputs.run }}
+    steps:
+      - id: find
+        if: github.event_name == 'push'
+        uses: actions/github-script@v9
+        with:
+          script: |
+            // The tree id is the same only when all the files are the same.
+            const tree = context.payload.head_commit?.tree_id;
+            if (!tree) return;
+            try {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                ...context.repo, workflow_id: 'ci.yml', status: 'success', per_page: 100,
+              });
+              for (const run of data.workflow_runs) {
+                if (run.head_commit?.tree_id !== tree) continue;
+                // A run that skipped its jobs also counts as a success, so
+                // look at each job.
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  ...context.repo, run_id: run.id, per_page: 100,
+                });
+                if (!jobs.length || jobs.some((job) => job.conclusion !== 'success')) continue;
+                core.setOutput('run', run.id);
+                await core.summary.addRaw('The same files already passed in ')
+                  .addLink(`run ${run.id}`, run.html_url).addRaw('.').write();
+                return;
+              }
+              core.info('No run passed every job with these files yet.');
+            } catch (error) {
+              core.warning(`Could not look for older runs, so all jobs run: ${error.message}`);
+            }
+
   checks:
     name: Format, headers, clang-tidy and docs
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -30,6 +73,8 @@ jobs:
 
   tests:
     name: Unit tests
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -53,6 +98,8 @@ jobs:
 
   package:
     name: Package
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -74,6 +121,8 @@ jobs:
 
   scenarios:
     name: Scenarios, seeds ${{ matrix.seeds }}
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -100,6 +149,8 @@ jobs:
 
   boards:
     name: Boards, Arduino ${{ matrix.core }}
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
