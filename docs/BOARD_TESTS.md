@@ -4,8 +4,8 @@ This page lists every test that ran on real boards, also the ones that failed. A
 them ran on 2026-12-28, with the tool in [tools/bench](../tools/bench/README.md).
 The [scenarios](SCENARIOS.md) are different: they run in a simulator.
 
-**The tests are not finished.** Random restarts, repeated old messages and a wrong password
-are being tested now, and have no result here yet.
+The tests for version 0.1.0 have ended. They found two faults in the library, and both are fixed.
+One test did not reach its end, because a board failed.
 
 ## What was not tested
 
@@ -15,6 +15,7 @@ These were never tried on hardware. The tests are planned after the first releas
 - A real home router. A board played the router in the channel test.
 - A power failure.
 - A run of 24 hours or more. The longest run took one hour.
+- Random restarts of three or more boards to the end. See [Random restarts](#random-restarts).
 
 Also not tried: Arduino core 2, core 2 and core 3 in one network, range in meters,
 power use, and more than 6 boards.
@@ -27,7 +28,7 @@ All boards ran Arduino core 3.3.9, with a round of 5 seconds.
 |---|---|---|
 | E1, E2 | ESP32 | |
 | E3 | ESP32 | Had a poor USB cable |
-| E4 | ESP32 | Stood against a large metal surface in the long runs |
+| E4 | ESP32 | Stood against a large metal surface in the long runs. Failed later with low voltage |
 | S1, S2 | ESP32-S3 | |
 
 In the first session, E1, E2 and E3 were next to a computer. In the second one, they
@@ -116,6 +117,45 @@ and E3 were nodes. **All boards followed every time.**
 - At most 3 statuses were lost in the whole test: 2 from E2 and 1 from E1.
 - 400 of 400 commands were confirmed.
 
+## Repeated old messages
+
+The root S1 sent its own old messages again, as somebody who recorded them could do. The nodes
+were S2 and E4, and only S2 in the second run.
+
+| Run | Result | Numbers |
+|---|---|---|
+| First | passed, with finding 3 | 974 old messages sent. S2 dropped 235 and E4 236. 881 of 881 commands confirmed, none ran twice |
+| Second, with the fix for finding 3 | passed | 966 old messages sent. S2 dropped 73. 881 of 881 commands confirmed, none ran twice |
+
+**Finding 3: a false loop.** After a restart of the root, S2 got one of its own older messages
+back. It took this for a loop, and left the root for about 10 s. Now only a message that a node wrote
+after it chose its parent counts as a loop. In the simulator there were 253 false loops in 900
+restarts before the fix, and none after it. Number 34 in [SCENARIOS.md](SCENARIOS.md) checks this.
+The second run had no false loop, but one run is not enough to prove the fix on boards.
+
+In the second run, three messages to the root failed while it was still starting. So S2 used E2 as
+its parent for the rest of the test. This is how it should work, and no message was lost.
+
+## A wrong password
+
+E4 had a wrong password, S1 was the root, and S2 was a node. **Passed:** E4 never connected, and
+the root got no status from it. S2 was not disturbed: about 24 of 24 statuses, and 60 of 60
+commands.
+
+## Random restarts
+
+The boards restarted at random times, also the root, while commands were sent.
+
+| Boards | Result | Numbers |
+|---|---|---|
+| root S1, nodes S2 and E4 | **failed** in round 14 | 13 rounds passed. All boards were connected after 4.0 s on average, and at most 6.2 s |
+| root S1, node S2 | passed | 53 rounds in about 15 minutes, with 33 restarts of S1 and 39 of S2. Connected after 4.4 s on average, and at most 6.2 s. No crash, and no command ran twice |
+
+**The failed test.** E4 restarted again and again with "Brownout detector was triggered". This
+means that its voltage was too low. It did not work again, also not with a new program. The likely
+cause is the cable, the USB port or the board. The program itself did not crash. Weak power can also
+be a reason for its weak signal in finding 1, but this is not proven.
+
 ## Processor time
 
 Three ESP32 boards in a row, with 5 commands per second. The numbers are the share of the
@@ -150,4 +190,5 @@ The first session used commit `900b369`, and the second one `5594cc2`. The libra
 same in both. The second long run used `faa16ad`, and the channel test `25ebe5c`. They
 change only the test tool. The fix for finding 1 is in
 `1dfa531`, which S1, S2 and E4 used in the run of one hour. The test of a poor way used
-`3df0b58`, with the same library code.
+`3df0b58`, with the same library code. The first run with old messages, the wrong password and the
+first random restarts used `59c9019`. The fix for finding 3 is in `4214dbb`, and both second runs used it.
