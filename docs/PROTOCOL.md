@@ -3,6 +3,22 @@
 This page describes the bytes that nodes send to each other, how they are
 protected, and the rules of the network. All numbers are little-endian. All sizes are in bytes.
 
+The rules were tested in a simulator. No real board has run them yet.
+
+## Words
+
+| Word | Meaning |
+|---|---|
+| Node | A board that reports a status |
+| Root | The board that was set up to collect all statuses |
+| Leader | A node that takes the place of a missing root for some time |
+| Parent | The neighbor through which a node reaches the root |
+| Child | A board that uses this one as its parent |
+| Hop | One step from a board to its neighbor |
+| Round | The time between two statuses of a node |
+| Island | A part of the network that is separated from the rest |
+| Index | A small number that the root gives to each node |
+
 ## Two kinds of messages
 
 - **End-to-end:** the first sender signs the message one time. Other nodes pass
@@ -21,8 +37,16 @@ protected, and the rules of the network. All numbers are little-endian. All size
 | 13 | destination | 6 | All zeros means the current root |
 | 19 | counter | 4 | Message number of the origin |
 
-Flags: bit 0 is the alternating status bit, bit 1 asks for an acknowledgement
-now, and bit 2 means that the origin runs on battery. The other bits are 0.
+Flags: bit 0 is the alternating status bit of a STATUS. Bit 1 is reserved, to ask for
+an acknowledgement now. This version never sets it. Bit 2 means that the origin runs
+on battery. The other bits are 0.
+
+The first sender sets `ttl` to `maxHops` plus 2. Each node that passes the message on
+makes it one lower, and drops the message instead if it is 1 or less.
+
+The destination of CMD and ASSIGN is the target node. A CMD that repeats a group command
+has the group mask there, like a GROUP_CMD. STATUS, JOIN, CMD_ACK and BETTER_ROOT
+travel up to the root or leader, and have only zeros there.
 
 The destination of a GROUP_CMD is `FF 47` and then the 4 bytes of the group mask.
 Bit n of the mask is group n. The first byte is a multicast address, so this can
@@ -62,18 +86,116 @@ The total size includes the header and the signature.
 | PROBE_REPLY | 10 | local | like BEACON, without acknowledgement bits | 45 |
 | CHANNEL_MOVE | 11 | local | channel 1, moveSeq 4, remainingMs 2 | 31 |
 
-Content of a BEACON: realRoot 1, rootId 6, rootSeq 4, distance 1, channel 1,
-childCount 1, indexEpoch 1, parent 6, and then up to 64 bytes with one
-acknowledgement bit for each node index.
+### Content of each type
+
+The offsets count from the start of the message. The signature follows the last field.
+
+**STATUS**
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 23 | parent | 6 | Present parent of the origin |
+| 29 | lastGroupCommand | 2 | commandId of the last group command that the origin ran, or 0 |
+| 31 | data | 0 to 1431 | Empty if the program did not set a status yet |
+
+**JOIN**
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 23 | parent | 6 | Present parent of the origin |
+| 29 | lastGroupCommand | 2 | Like in STATUS |
+| 31 | groups | 4 | Bit n means group n |
+| 35 | capabilities | 2 | Bit 0: accepts messages above 250 bytes. The other bits are 0 |
+
+**CMD**, with H for the number of hops
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 23 | hopCount | 1 | H, 1 to 16 |
+| 24 | route | 6 x H | All nodes on the path. The last one is the target |
+| 24 + 6H | commandId | 2 | Never 0. A repeated command keeps it |
+| 26 + 6H | data | 1 to 120 | |
+
+**ASSIGN**, with H for the number of hops
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 23 | hopCount | 1 | H, 1 to 16 |
+| 24 | route | 6 x H | Like in CMD |
+| 24 + 6H | commandId | 2 | Always 0 in this version |
+| 26 + 6H | index | 2 | 0 to 511 |
+| 28 + 6H | indexEpoch | 1 | 1 to 255. The index is valid only in this epoch |
+
+**CMD_ACK**
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 23 | commandId | 2 | The command that arrived |
+
+**GROUP_CMD**
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 23 | commandId | 2 | Never 0 |
+| 25 | data | 1 to 120 | |
+
+**BETTER_ROOT**
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 23 | realRoot | 1 | 1 for a real root, 0 for a leader |
+| 24 | rootId | 6 | The better root |
+| 30 | rootSeq | 4 | Its last life sign |
+| 34 | channel | 1 | Its channel |
+
+**BEACON** and **PROBE_REPLY**
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 16 | realRoot | 1 | 1 for a real root, 0 for a leader |
+| 17 | rootId | 6 | The root of this tree |
+| 23 | rootSeq | 4 | The last life sign of the root |
+| 27 | distance | 1 | Hops from the sender to the root. 255 means that there is no path |
+| 28 | channel | 1 | Channel of the network of the sender |
+| 29 | childCount | 1 | Children of the sender |
+| 30 | indexEpoch | 1 | Epoch of the indexes, or 0 if there are none |
+| 31 | parent | 6 | Parent of the sender, or zeros |
+| 37 | ackBits | 0 to 64 | Only in a BEACON. Index n is bit n % 8 of byte n / 8. Bit 0 is the lowest |
+
+**PROBE** has no content.
+
+**CHANNEL_MOVE**
+
+| Offset | Field | Size | Notes |
+|---|---|---|---|
+| 16 | channel | 1 | The new channel |
+| 17 | moveSeq | 4 | A lower number is an older move |
+| 21 | remainingMs | 2 | Time until the move, in milliseconds |
 
 Limits:
 
-- `realRoot` is 0 or 1. `channel` is 1 to 13. A route has 0 to 16 hops.
+- `realRoot` is 0 or 1. `channel` is 1 to 13. A route has 1 to 16 hops.
 - A STATUS has up to 250 bytes in ESP-NOW V1 and up to 1470 bytes in V2. All
   other messages stay within 250 bytes in both versions.
 
+- The library gives a command up to 120 bytes of data, so that it fits even with 16 hops.
+
 Types 16 to 20 are reserved for file transfer. A node ignores every type that it
 does not know.
+
+## Versions
+
+The protocol has its own version, apart from the version of the library. It is in the
+high 3 bits of `verType`, so it is 0 to 7. This page describes version 1.
+
+- A node drops every message of another version, and reports `WrongProtocolVersion`.
+  So all boards of a network need the same protocol version.
+- The version goes up when an old board would read a message wrong, or would break the
+  network.
+- A new message type does not need a new version, because old boards ignore it.
+- The number of a type never gets another meaning.
+
+The [changelog](../CHANGELOG.md) tells which release changes the protocol.
 
 ## Receiving a message
 
@@ -92,6 +214,12 @@ The key comes from the network name and password:
 
 The first 4 bytes are the network id, as they appear in the message. The next
 16 bytes are the AES key. All nodes of a network have the same key.
+
+Example, to check your own code. The name is `home` and the password is
+`correct horse battery`:
+
+    network id   44 ae e5 6e
+    AES key      a1 d2 86 f5 d0 8f 6b 14 cc 96 e2 d8 eb 36 c3 87
 
 ## Encryption
 

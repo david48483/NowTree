@@ -8,12 +8,13 @@
     "type": "git",
     "url": "https://github.com/david48483/NowTree.git"
   },
+  "authors": [{"name": "david48483", "email": "david48483@gmail.com", "maintainer": true}],
   "license": "MIT",
   "headers": "NowTree.h",
   "frameworks": "arduino",
   "platforms": "espressif32",
   "export": {
-    "include": ["src", "examples", "docs", "library.json", "library.properties", "LICENSE", "README.md", "CHANGELOG.md"],
+    "include": ["src", "examples", "docs", "library.json", "library.properties", "LICENSE", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"],
     "exclude": ["examples/*/secrets.h"]
   }
 }
