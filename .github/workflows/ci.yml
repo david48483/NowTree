@@ -3,19 +3,13 @@ name: CI
 on:
   push:
   workflow_dispatch:
-    inputs:
-      runner:
-        description: Where to run the jobs
-        type: choice
-        options: [default, ubuntu-24.04, nowtree]
 
 permissions:
   contents: read
 
-# A new push stops the older run of the same branch. A manual run on another
-# machine does not count.
+# A new push stops the older run of the same branch.
 concurrency:
-  group: ci-${{ github.ref }}-${{ inputs.runner }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -23,49 +17,30 @@ env:
   ARDUINO_LINT_VERSION: 1.3.0
   ARDUINO_LINT_SHA256: 181671ca174988f2601e1cdf2b40a552682db8eaa047de33117e67e70338b63e
 
-# Jobs run on GitHub's machines by default. To use our own machine, set the
-# repository variable CI_RUNNER to "nowtree", the label of that machine. To go
-# back, delete the variable. A public repository always uses GitHub's machines,
-# because a pull request from a stranger must not run on our own machine.
-# Remove our own machine from the repository settings before the repository
-# becomes public. A pull request can also change this file.
-#
-# Our own machine already has the tools, so steps that install them are only
-# for GitHub's machines.
-
 jobs:
   checks:
     name: Format, headers, clang-tidy and docs
-    runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Install the tools
-        if: runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y clang-format-18 clang-tidy-18 doxygen libmbedtls-dev
       - run: tools/check.sh
 
   tests:
     name: Unit tests
-    runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        if: runner.environment == 'github-hosted'
         with:
           python-version: "3.13"
       - name: Install mbedTLS
-        if: runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y libmbedtls-dev
       - name: Install PlatformIO
-        run: |
-          if [[ "$RUNNER_ENVIRONMENT" != github-hosted ]]; then
-            python3 -m venv ~/.nowtree-venv
-            echo "$HOME/.nowtree-venv/bin" >> "$GITHUB_PATH"
-            export PATH="$HOME/.nowtree-venv/bin:$PATH"
-          fi
-          pip install platformio==$PLATFORMIO_VERSION
+        run: pip install platformio==$PLATFORMIO_VERSION
       - run: pio test -e native -e native17 -e native_asan
       # On some Linux kernels ThreadSanitizer stops at once with "unexpected memory
       # mapping". It needs a start without random memory addresses.
@@ -78,22 +53,15 @@ jobs:
 
   package:
     name: Package
-    runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        if: runner.environment == 'github-hosted'
         with:
           python-version: "3.13"
       - name: Install PlatformIO
-        run: |
-          if [[ "$RUNNER_ENVIRONMENT" != github-hosted ]]; then
-            python3 -m venv ~/.nowtree-venv
-            echo "$HOME/.nowtree-venv/bin" >> "$GITHUB_PATH"
-            export PATH="$HOME/.nowtree-venv/bin:$PATH"
-          fi
-          pip install platformio==$PLATFORMIO_VERSION
+        run: pip install platformio==$PLATFORMIO_VERSION
       - name: Install arduino-lint
         run: |
           file="$RUNNER_TEMP/arduino-lint.tar.gz"
@@ -106,7 +74,7 @@ jobs:
 
   scenarios:
     name: Scenarios, seeds ${{ matrix.seeds }}
-    runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -115,20 +83,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        if: runner.environment == 'github-hosted'
         with:
           python-version: "3.13"
       - name: Install mbedTLS
-        if: runner.environment == 'github-hosted'
         run: sudo apt-get update && sudo apt-get install -y libmbedtls-dev
       - name: Install PlatformIO
-        run: |
-          if [[ "$RUNNER_ENVIRONMENT" != github-hosted ]]; then
-            python3 -m venv ~/.nowtree-venv
-            echo "$HOME/.nowtree-venv/bin" >> "$GITHUB_PATH"
-            export PATH="$HOME/.nowtree-venv/bin:$PATH"
-          fi
-          pip install platformio==$PLATFORMIO_VERSION
+        run: pip install platformio==$PLATFORMIO_VERSION
       - run: pio test -e native_scenarios
         env:
           NOWTREE_SEEDS: ${{ matrix.seeds }}
@@ -140,7 +100,7 @@ jobs:
 
   boards:
     name: Boards, Arduino ${{ matrix.core }}
-    runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -162,27 +122,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
-        if: runner.environment == 'github-hosted'
         with:
           python-version: "3.13"
       - uses: actions/cache@v6
-        if: runner.environment == 'github-hosted'
         with:
           path: ~/.platformio
           key: platformio-${{ matrix.core }}-${{ hashFiles('platformio.ini') }}
       - name: Install PlatformIO
-        run: |
-          if [[ "$RUNNER_ENVIRONMENT" != github-hosted ]]; then
-            python3 -m venv ~/.nowtree-venv
-            echo "$HOME/.nowtree-venv/bin" >> "$GITHUB_PATH"
-            export PATH="$HOME/.nowtree-venv/bin:$PATH"
-            # Core 2 and core 3 use different versions of the same tools, so they
-            # cannot share a folder. Core 3 stays in the default folder.
-            if [[ "${{ matrix.core }}" == core2 ]]; then
-              echo "PLATFORMIO_CORE_DIR=$HOME/.platformio-core2" >> "$GITHUB_ENV"
-            fi
-          fi
-          pip install platformio==$PLATFORMIO_VERSION
+        run: pip install platformio==$PLATFORMIO_VERSION
       - name: Build every example for every board
         run: |
           for folder in examples/*/; do
@@ -198,7 +145,6 @@ jobs:
       - name: Install the package in a new project and build BasicNode
         run: python3 tools/check_package.py install ${{ matrix.install }}
       - name: Delete downloads that the cache does not need
-        if: runner.environment == 'github-hosted'
         run: |
           pio system prune --force --cache
           df -h /
