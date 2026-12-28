@@ -73,7 +73,7 @@ jobs:
 
   scenarios:
     name: Scenarios, seeds ${{ matrix.seeds }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event.repository.private && (inputs.runner != 'default' && inputs.runner || vars.CI_RUNNER) || 'ubuntu-24.04' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -82,10 +82,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
+        if: runner.environment == 'github-hosted'
         with:
           python-version: "3.13"
-      - run: sudo apt-get update && sudo apt-get install -y libmbedtls-dev
-      - run: pip install platformio==$PLATFORMIO_VERSION
+      - name: Install mbedTLS
+        if: runner.environment == 'github-hosted'
+        run: sudo apt-get update && sudo apt-get install -y libmbedtls-dev
+      - name: Install PlatformIO
+        run: |
+          if [[ "$RUNNER_ENVIRONMENT" != github-hosted ]]; then
+            python3 -m venv ~/.nowtree-venv
+            echo "$HOME/.nowtree-venv/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.nowtree-venv/bin:$PATH"
+          fi
+          pip install platformio==$PLATFORMIO_VERSION
       - run: pio test -e native_scenarios
         env:
           NOWTREE_SEEDS: ${{ matrix.seeds }}
