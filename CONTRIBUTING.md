@@ -36,7 +36,7 @@ GitHub Actions runs the same checks on every push, and builds every example for 
 | `src/NowTree.h` | The only file that users include |
 | `src/nowtree` | Public interface |
 | `src/nowtree/internal` | Core logic, without hardware |
-| `src/nowtree/platform` | ESP32 code |
+| `src/nowtree/platform` | ESP32 code, and the mbedTLS code that also runs on a computer |
 | `examples` | Example sketches |
 | `test` | Unit tests, one folder for each test program |
 | `sim` | Network simulator |
