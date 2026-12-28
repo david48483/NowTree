@@ -33,7 +33,9 @@ bool operator==(const MacAddress& a, const MacAddress& b) {
   return std::memcmp(a.bytes, b.bytes, kMacBytes) == 0;
 }
 
-bool operator!=(const MacAddress& a, const MacAddress& b) { return !(a == b); }
+bool operator!=(const MacAddress& a, const MacAddress& b) {
+  return !(a == b);
+}
 
 bool operator<(const MacAddress& a, const MacAddress& b) {
   return std::memcmp(a.bytes, b.bytes, kMacBytes) < 0;
