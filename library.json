@@ -8,6 +8,7 @@
     "type": "git",
     "url": "https://github.com/david48483/NowTree.git"
   },
+  "authors": [{"name": "david48483", "maintainer": true}],
   "license": "MIT",
   "headers": "NowTree.h",
   "frameworks": "arduino",
