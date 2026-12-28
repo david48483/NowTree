@@ -117,7 +117,8 @@ struct Settings {
 void loadSettings() {
   Preferences saved;
   saved.begin("nowtree_bench", false);
-  settings.role = saved.getString("role", "off");
+  // A new board is a node, so it needs only power after the program is on it.
+  settings.role = saved.getString("role", "node");
   settings.hear = saved.getString("hear", "");
   settings.wifi = saved.getString("wifi", "");
   settings.mhz = saved.getString("mhz", "160").toInt();
