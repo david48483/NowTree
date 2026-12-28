@@ -337,7 +337,8 @@ void moveRouter(uint8_t channel, uint32_t pauseS) {
     delay(pauseS * 1000);
   }
   const bool good = startRouter(channel);
-  print("NT router ok=%d channel=%d", good && WiFi.channel() == channel ? 1 : 0, WiFi.channel());
+  const int now = static_cast<int>(WiFi.channel());
+  print("NT router ok=%d channel=%d", good && now == channel ? 1 : 0, now);
 }
 
 // ---- Network ----
