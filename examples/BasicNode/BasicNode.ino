@@ -54,7 +54,12 @@ void setup() {
     const nowtree::ConfigCheck check = config.validate();
     Serial.printf("The node did not start. %s %s %s\n", nowtree::toString(error), check.field,
                   check.message);
+    return;
   }
+  // The root prints the same address, so you can tell the boards apart.
+  char id[nowtree::kMacTextBytes];
+  node.address().toText(id);
+  Serial.printf("This node is %s\n", id);
 }
 
 void updateStatus() {

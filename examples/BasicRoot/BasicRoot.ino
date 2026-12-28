@@ -89,7 +89,10 @@ void printNetwork() {
     count = kMaxNodes;
   }
 
-  Serial.printf("\nRoot: %s, channel %u\n", nowtree::toString(root.state()), root.channel());
+  char rootId[nowtree::kMacTextBytes];
+  root.address().toText(rootId);
+  Serial.printf("\n%s, this root. %s, channel %u\n", rootId, nowtree::toString(root.state()),
+                root.channel());
   for (size_t i = 0; i < count; ++i) {
     if (nodes[i].online && nodes[i].distance == 1) {
       printBranch(nodes, count, i, 1);
