@@ -65,6 +65,8 @@ Some boards have no USB chip, and use the USB port of the ESP32 itself. If you s
 PLATFORMIO_BUILD_FLAGS="-DARDUINO_USB_MODE=1 -DARDUINO_USB_CDC_ON_BOOT=1"
 ```
 
+To test a network of two or more boards, see [tools/bench](tools/bench/README.md).
+
 ## Code rules
 
 - Board code must compile as C++11.
