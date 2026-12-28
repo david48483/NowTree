@@ -16,6 +16,15 @@ env:
   PLATFORMIO_VERSION: 6.2.0
 
 jobs:
+  checks:
+    name: Format, clang-tidy and docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y clang-format-18 clang-tidy-18 doxygen libmbedtls-dev
+      - run: tools/check.sh
+
   tests:
     name: Unit tests
     runs-on: ubuntu-24.04
@@ -28,6 +37,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libmbedtls-dev
       - run: pip install platformio==$PLATFORMIO_VERSION
       - run: pio test -e native -e native17 -e native_asan
+      - name: Test the Python tools
+        run: |
+          if compgen -G "tools/test_*.py" > /dev/null; then
+            python3 -m unittest discover -s tools
+          fi
 
   boards:
     name: Boards, Arduino ${{ matrix.core }}
