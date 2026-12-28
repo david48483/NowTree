@@ -350,7 +350,9 @@ with a signal below the limit, is not chosen.
 own one, or if it has the same life sign and is closer to the root than this node
 ever was with it. A board below this node cannot fulfill this. If no neighbor
 does, the node waits without a parent for the next life sign. If a node gets its
-own message back from below, it leaves its parent.
+own message back from below, it leaves its parent. This is only true for a message
+that it wrote after it chose this parent. An older one went to another parent, and
+can still be on its way, for example after a restart of the root.
 
 **Silence.** A root or a parent is gone after `missedRounds` and a half without a
 sign. Three failed sends in a row are enough to leave a parent earlier. A node

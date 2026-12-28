@@ -244,8 +244,11 @@ void MeshCore::handleFrame(const RadioFrame& frame) {
   const uint64_t now = parts_.clock->nowMs();
   if (info.origin == self_) {
     uint32_t newest = 0;
+    // A message from before the last change went to another parent. It can still be on
+    // its way, and it says nothing about the present one.
     if (mode_ == Mode::Active && goesUp(info.type) && !tree_.leads() &&
-        counter_.next(newest) == Error::Ok && newest - info.counter <= kLoopNumbers) {
+        info.counter > parentNumber_ && counter_.next(newest) == Error::Ok &&
+        newest - info.counter <= kLoopNumbers) {
       applyChange(tree_.leaveParent(DiagnosticReason::LoopFound, now), now);
       work(now);
     }
