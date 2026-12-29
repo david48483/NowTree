@@ -4,18 +4,19 @@ All changes that users can notice are here. The versions follow [Semantic Versio
 
 A release that changes the radio protocol says so. Boards with different protocol versions cannot talk to each other.
 
-## 0.1.1 - not released yet
+## 0.1.1 - 2026-12-29
 
 The radio protocol did not change, so boards with 0.1.0 and 0.1.1 can be in one network.
 
 ### Added
 
-- ESP-IDF 5.3 to 6.1 without Arduino, as a component for the ESP Component Registry. The examples are in [esp-idf](esp-idf). It builds for the ESP32, S2, S3, C3 and C6. The encryption, the flash memory and a root with a node passed in an emulator, which has no Wi-Fi. **The Wi-Fi without Arduino was not tested on a real board yet.**
+- ESP-IDF 5.3 to 6.1 without Arduino, as a component for the ESP Component Registry. The examples are in [esp-idf](esp-idf). It builds for the ESP32, S2, S3, C3 and C6. Two ESP32 boards passed short tests with ESP-IDF 5.5.7, see [BOARD_TESTS.md](docs/BOARD_TESTS.md#without-arduino). The other chips were not tested on a real board without Arduino.
 - mbedTLS 4, which comes with ESP-IDF 6.
 
 ### Changed
 
 - With Arduino nothing changes. Its Wi-Fi code moved to a file of its own.
+- The pages now say how many commands can wait at the root, and that commands to groups run one after the other.
 
 ## 0.1.0 - 2026-12-28
 
