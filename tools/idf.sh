@@ -72,8 +72,13 @@ build_with_arduino() {
     > "$project/sdkconfig.defaults"
   for chip in "$@"; do
     build_project esp-idf/basic_root "$chip"
-    if ! grep -q "WiFi.h" -r "$project/build/$chip/esp-idf/nowtree" --include='ArduinoWifi*.d' &&
-      ! (cd "$project/build/$chip" && ninja -t deps | grep -A400 'ArduinoWifi.cpp' | grep -q 'WiFi.h'); then
+    # Only with ARDUINO, the compiler sees the include of WiFi.h.
+    if ! python - "$project/build/$chip/compile_commands.json" << 'EOF'; then
+import json, sys
+commands = [entry["command"] for entry in json.load(open(sys.argv[1]))
+            if entry["file"].endswith("/ArduinoWifi.cpp")]
+sys.exit(0 if len(commands) == 1 and "-DARDUINO=" in commands[0] else 1)
+EOF
       echo "The library did not use Arduino on $chip." >&2
       return 1
     fi
