@@ -5,6 +5,10 @@ PLAN.md
 .pio/
 build/
 __pycache__/
+managed_components/
+sdkconfig
+sdkconfig.old
+dependencies.lock
 
 # Secrets
 secrets.h

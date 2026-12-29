@@ -7,8 +7,6 @@
  */
 #pragma once
 
-#include <WiFi.h>
-
 #include <atomic>
 #include <cstdint>
 
@@ -16,6 +14,7 @@
 #include "../internal/CoreTypes.h"
 #include "../internal/Platform.h"
 #include "Esp32Radio.h"
+#include "Esp32Wifi.h"
 
 namespace nowtree {
 namespace platform {
@@ -79,10 +78,11 @@ class Esp32RouterLink : public internal::IRouterLink {
   };
 
   /**
-   * @brief Called by Arduino for each Wi-Fi event.
-   * @param event  The event.
+   * @brief Called for each Wi-Fi event.
+   * @param event   The event.
+   * @param reason  Reason of a disconnect.
    */
-  static void wifiEvent(arduino_event_t* event);
+  static void wifiEvent(Esp32Wifi::Event event, uint8_t reason);
 
   /**
    * @brief Finishes a look.
@@ -95,12 +95,6 @@ class Esp32RouterLink : public internal::IRouterLink {
    * @param next  Failing or Losing.
    */
   void leave(State next);
-
-  /**
-   * @brief Finds our router in the results of the scan, and remembers its address.
-   * @return true if it is on the channel of the look.
-   */
-  bool findRouter();
 
   /// Tells the user why the router did not accept us.
   void explainFailure();

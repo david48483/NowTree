@@ -1,0 +1,5 @@
+dependencies:
+  david48483/nowtree:
+    version: "*"
+    # The folder of the repository must have the name "nowtree" for this.
+    override_path: ../../..

@@ -18,6 +18,7 @@
 
 #include "../Interfaces.h"
 #include "../internal/PeerList.h"
+#include "Esp32Wifi.h"
 
 namespace nowtree {
 namespace platform {
@@ -139,8 +140,7 @@ class Esp32Radio : public IRadio {
   Error transmit(const uint8_t* address, const uint8_t* data, size_t size);
 
   bool wifiRuns_;                   ///< True after startWifi().
-  bool oldAutoReconnect_;           ///< Setting of the program, for stopWifi().
-  wifi_ps_type_t oldSleep_;         ///< Setting of the program, for stopWifi().
+  Esp32Wifi wifi_;                  ///< Starts and stops the Wi-Fi.
   IRadioListener* listener_;        ///< Gets the events, or null.
   uint32_t networkId_;              ///< Other frames are dropped.
   size_t maxFrameBytes_;            ///< Largest frame.

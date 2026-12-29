@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/platformio/platformio-core/develop/platformio/assets/schema/library.json",
   "name": "NowTree",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A self-organizing tree network for short messages between ESP32 boards, over ESP-NOW.",
   "keywords": ["esp-now", "mesh", "esp32", "wireless", "network"],
   "repository": {

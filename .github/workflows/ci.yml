@@ -147,6 +147,44 @@ jobs:
         env:
           NOWTREE_SEEDS: 1-1
 
+  esp-idf:
+    name: ESP-IDF ${{ matrix.idf }}, ${{ matrix.command }}
+    needs: tested
+    if: needs.tested.outputs.run == ''
+    runs-on: ubuntu-24.04
+    container: espressif/idf:${{ matrix.idf }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - idf: v5.3.6
+            command: build
+            chips: esp32 esp32c3
+          - idf: v5.5.7
+            command: build
+            chips: esp32 esp32s2 esp32s3 esp32c3 esp32c6
+          - idf: v5.5.7
+            command: test
+            chips: esp32 esp32c3
+          - idf: v5.5.7
+            command: arduino
+            chips: esp32
+          - idf: v6.1.1
+            command: build
+            chips: esp32 esp32s2 esp32s3 esp32c3 esp32c6
+          - idf: v6.1.1
+            command: test
+            chips: esp32 esp32c3
+          - idf: v6.1.1
+            command: package
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: . "$IDF_PATH/export.sh" && tools/idf.sh ${{ matrix.command }} ${{ matrix.chips }}
+
   boards:
     name: Boards, Arduino ${{ matrix.core }}
     needs: tested

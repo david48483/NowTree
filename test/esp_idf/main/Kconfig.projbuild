@@ -1,0 +1,9 @@
+menu "NowTree test"
+
+    config NOWTREE_TEST_WIFI
+        bool "Also test the Wi-Fi"
+        default y
+        help
+            Turn this off for QEMU. It has no Wi-Fi.
+
+endmenu

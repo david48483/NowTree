@@ -17,7 +17,7 @@ NvsStorage::~NvsStorage() {
 
 bool NvsStorage::open() {
   if (!isOpen_) {
-    // Arduino has done this already. Then the call does nothing. If the
+    // Often this was done already. Then the call does nothing. If the
     // partition is damaged, the library does not erase it, because the program
     // can have its own values there.
     isOpen_ = nvs_flash_init() == ESP_OK && nvs_open(space_, NVS_READWRITE, &handle_) == ESP_OK;

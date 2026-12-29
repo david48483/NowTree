@@ -121,13 +121,18 @@ they change. This keeps the wear of the flash memory low.
 
 `Esp32RouterLink` looks for the router and connects, but only when `MeshCore` asks. It never changes
 the channel by itself. ESP-NOW and Wi-Fi share one radio, so the root and the whole network must
-move together. For this reason the automatic reconnect of Arduino is off, and so is the power
+move together. For this reason the automatic reconnect of Arduino, if there is one, is off, and so is the power
 saving of the Wi-Fi.
 
 ## Versions of Arduino and ESP-IDF
 
 All differences are in `src/nowtree/platform`:
 
+- `Esp32Wifi` starts the Wi-Fi, runs scans and gets events. Arduino manages these things itself, so
+  there are two versions: `ArduinoWifi.cpp`, and `IdfWifi.cpp` for programs without Arduino. The
+  compiler uses the first one when `ARDUINO` is defined. No other file of the library needs Arduino.
+- ESP-IDF 6 has mbedTLS 4. It has only the functions of the PSA standard, so `MbedtlsCrypto` has a
+  second version for it.
 - ESP-IDF 4, 5.0 and 5.5 have different functions for received and sent messages.
 - ESP-IDF 4 does not give the signal strength. `Esp32Radio` reads it from the buffer of the radio.
 - ESP-NOW sends only to registered boards, and has 20 places. `PeerList` uses 16 of them, and
@@ -143,6 +148,7 @@ All differences are in `src/nowtree/platform`:
 | `test/test_runtime` | Tasks and queues, also with a tool that finds mistakes between tasks | Computer |
 | `test/test_scenarios_*` | Whole networks, each with 20 seeds, see [SCENARIOS.md](SCENARIOS.md) | Simulator |
 | `test/test_board` | Key, encryption, flash memory, 100 starts | A real board. No result is recorded yet |
+| `test/esp_idf` | The parts of the board without Arduino, and a root with a node | QEMU, or a real board |
 | `tools/bench` | A network of real boards, see [BOARD_TESTS.md](BOARD_TESTS.md) | Real boards and a computer |
 
 If a test does not agree with a page in `docs`, find out which one is wrong. Do not change

@@ -33,6 +33,13 @@ GitHub Actions runs the same checks on every push, and builds every example for 
 pio test -e native_scenarios
 ```
 
+If you have ESP-IDF, or its Docker image `espressif/idf`, you can also build without Arduino. The tests run in QEMU, without a board:
+
+```sh
+tools/idf.sh build esp32
+tools/idf.sh test esp32
+```
+
 `tools/check.sh docs` also makes web pages from the comments in the code, in `build/docs/html`.
 
 ## Send a change
@@ -105,7 +112,8 @@ The radio protocol has its own number. [PROTOCOL.md](docs/PROTOCOL.md#versions) 
 | `src/nowtree` | Public interface |
 | `src/nowtree/internal` | Core logic, without hardware |
 | `src/nowtree/platform` | ESP32 code, and the mbedTLS code that also runs on a computer |
-| `examples` | Example sketches |
+| `examples` | Example sketches for Arduino |
+| `esp-idf` | Example projects for ESP-IDF without Arduino |
 | `test` | Unit tests, one folder for each test program |
 | `sim` | Network simulator |
 | `tools` | Development tools |
