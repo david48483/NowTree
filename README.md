@@ -109,7 +109,7 @@ Then include `NowTree.h` in a C++ file. The classes and the settings are the sam
 
 There are two examples, [basic_node](https://github.com/david48483/NowTree/tree/main/esp-idf/basic_node) and [basic_root](https://github.com/david48483/NowTree/tree/main/esp-idf/basic_root). Set the name and the password of the network with `idf.py menuconfig`, under **NowTree example**.
 
-It builds for all chips in the table below. **The Wi-Fi without Arduino was not tested on a real board yet.** The rest of the library passed in an emulator.
+It builds for all chips in the table below. Two ESP32 boards passed short tests with ESP-IDF 5.5.7, see [the results](docs/BOARD_TESTS.md#without-arduino). The other chips were not tested on a real board without Arduino.
 
 ## Boards
 
@@ -123,7 +123,7 @@ It builds for all chips in the table below. **The Wi-Fi without Arduino was not 
 
 - **Tested** means that real boards passed short tests, also with both chips in one network. The longest run took one hour. See [the results](docs/BOARD_TESTS.md).
 - **Builds, not tested** means that the examples compile for this chip, and that nobody ran them on a real board.
-- Without Arduino, no chip was tested on a real board yet, see [ESP-IDF](#esp-idf).
+- Without Arduino, only the ESP32 was tested on real boards, see [ESP-IDF](#esp-idf).
 - Other versions of core 3 should work, but only this one is built. Arduino core 4 is not supported yet.
 - PlatformIO's own ESP32 platform has only core 2. For core 3, use [pioarduino](https://github.com/pioarduino/platform-espressif32).
 - ESP-NOW V2, for a status above 211 bytes, needs core 3.2 or newer.
@@ -160,6 +160,7 @@ All of this was tested in the simulator. On real boards, all but the last row wa
 - After a root connects to the router, your program can use the network as usual, for example for MQTT. The library itself uploads nothing.
 - All boards share one key. Somebody who takes the key out of one board can act as any board.
 - A root with its own `IRadio` class cannot use `wifi.ssid`.
+- A root keeps up to 16 commands that wait for a confirmation. Commands to groups run one after the other, and each one can take a whole round, 5 seconds by default. When all 16 places are full, `send()` and `sendToGroups()` return `Error::QueueFull`.
 - A root knows up to 512 nodes. The largest simulated network has 320.
 - The router must use 2.4 GHz, and WPA2 or newer, or no password.
 
@@ -182,6 +183,8 @@ All of this was tested in the simulator. On real boards, all but the last row wa
 | 6 boards for one hour, with about 16 commands per second | 57,346 of 57,346 commands confirmed. No restart, and the free memory stayed the same within 162 bytes |
 | ESP32-C3, a real home router, a power failure, 24 hours | not tested, planned after the first release |
 | Range and power use | not tested |
+
+**Without Arduino**, two ESP32 with ESP-IDF 5.5.7 ran for 30 minutes on the same channel as another NowTree network. No message failed, and the networks did not mix. [BOARD_TESTS.md](docs/BOARD_TESTS.md#without-arduino) has all the numbers.
 
 The tests found two faults, and both are fixed. A node that heard the root well, but that the root heard badly, changed its parent too often. And after a restart of the root, a node could take an old message for a loop and leave the root for 10 seconds. [BOARD_TESTS.md](docs/BOARD_TESTS.md) has every test, also the failed ones.
 

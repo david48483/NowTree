@@ -1,7 +1,8 @@
 # Tests on real boards
 
-This page lists every test that ran on real boards, also the ones that failed. All of
-them ran on 2026-12-28, with the tool in [tools/bench](../tools/bench/README.md).
+This page lists every test that ran on real boards, also the ones that failed. The tests
+with Arduino ran on 2026-12-28, with the tool in [tools/bench](../tools/bench/README.md). The
+tests [without Arduino](#without-arduino) ran on 2026-12-29, with small test programs.
 The [scenarios](SCENARIOS.md) are different: they run in a simulator.
 
 The tests for version 0.1.0 have ended. They found two faults in the library, and both are fixed.
@@ -18,11 +19,11 @@ These were never tried on hardware. The tests are planned after the first releas
 - Random restarts of three or more boards to the end. See [Random restarts](#random-restarts).
 
 Also not tried: Arduino core 2, core 2 and core 3 in one network, range in meters,
-power use, and more than 6 boards.
+power use, and more than 6 boards. Without Arduino, only two ESP32 boards were tried.
 
 ## Boards
 
-All boards ran Arduino core 3.3.9, with a round of 5 seconds.
+All boards in this table ran Arduino core 3.3.9, with a round of 5 seconds.
 
 | Name | Chip | Notes |
 |---|---|---|
@@ -183,6 +184,35 @@ Bytes in use, together with the Wi-Fi.
 | Still free with a root for 320 nodes | 145,340 | 172,184 |
 
 The first session gave the same numbers for the ESP32, within 0.1 KB.
+
+## Without Arduino
+
+Two other ESP32 boards, with version 0.1.1, ESP-IDF 5.5.7 and a round of 5 seconds. One was the
+root and the other one the node. No program crashed.
+
+| Test | Result | Numbers |
+|---|---|---|
+| Encryption, flash memory, and 100 starts and stops of the Wi-Fi, on both boards | passed | 6 of 6 tests. At most 132 bytes of memory less at the end |
+| Connection and statuses | passed | Connected in 4 s |
+| The node restarts | passed | Next status after 2 s |
+| The root restarts | passed | Next status after 7 s |
+| Connection to a board that plays the router | passed | Address after 4 s |
+| The router restarts | passed | Connected again after 6 s |
+| The router is off for a minute | passed | Connected again 41 s after it was back. The root waits longer after each try, up to 60 s |
+| 30 minutes on the same channel as another NowTree network with three boards | passed | 358 statuses in 1,790 s. No message failed or was rejected, and the root saw only its own node |
+| Commands for 10 minutes | passed, with finding 4 | 217 commands confirmed, none lost, none ran twice |
+| The node restarts between commands | passed | All commands that the root took were confirmed |
+
+The other network had its own name and password, and used Arduino. Its page showed all of
+its boards during the test, but its messages were not counted.
+
+**Finding 4: a full queue of commands.** The root sent a command every 2 seconds, in turn to the
+node and to a group, and refused 62 of them. A node confirms a command to a group with its next
+status, so each one took a whole round of 5 seconds, and they run one after the other. The test sent
+one every 4 seconds. After about 5 minutes all 16 places were full, and then the root also refused
+commands to the single node. The test counted the refused commands, but did not write the
+reason. The full queue is what the code and the numbers show. This is a limit and not a fault, and
+now the pages for `send()` and `sendToGroups()` describe it.
 
 ## Versions
 

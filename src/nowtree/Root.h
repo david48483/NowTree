@@ -98,6 +98,8 @@ class Root {
    * command again, up to DeliveryConfig::commandRetries times. The node still gets
    * it only once.
    *
+   * At most 16 commands can wait for their result, together with those to groups.
+   *
    * @param id  The node.
    * @param data  Command bytes. You can free them after this call.
    * @param size  Number of bytes, from 1 to kMaxCommandBytes.
@@ -118,7 +120,10 @@ class Root {
    * @brief Sends a command to all nodes in one or more groups.
    *
    * A node that is in several of the groups gets the command only once. The nodes
-   * confirm with their next status, so the result takes at least one round.
+   * confirm with their next status, so the result can take a whole round.
+   *
+   * Commands to groups run one after the other. If you send them faster than the nodes
+   * report, they fill the 16 places, and then send() returns Error::QueueFull too.
    *
    * @param groups  The groups, for example group(2) | group(7).
    * @param data  Command bytes. You can free them after this call.
