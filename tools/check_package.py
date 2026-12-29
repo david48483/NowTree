@@ -98,9 +98,8 @@ def check_files(packed):
 
 def check_lint(private):
     """Runs arduino-lint on the unpacked package."""
-    # After the library is in the Library Manager, "submit" must become "update".
     result = subprocess.run(
-        ["arduino-lint", "--library-manager", "submit", "--compliance", "strict",
+        ["arduino-lint", "--library-manager", "update", "--compliance", "strict",
          "--format", "json", BUILD / "NowTree"],
         capture_output=True, text=True, check=False)
     try:
