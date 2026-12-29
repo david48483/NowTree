@@ -26,9 +26,9 @@ It does not fit if:
 
 You need two boards from the table below, and the ESP32 package for Arduino.
 
-**1. Get the library.** It is not in the library managers yet.
+**1. Get the library.**
 
-- Arduino IDE: open the [newest release](https://github.com/david48483/NowTree/releases/latest) and download **Source code (zip)**. Then choose **Sketch > Include Library > Add .ZIP Library**.
+- Arduino IDE: choose **Sketch > Include Library > Manage Libraries**, search for **NowTree** and install it.
 - PlatformIO: use this `platformio.ini`, with the name of your board. The programs below go in `src/main.cpp`.
 
   ```ini
@@ -37,7 +37,7 @@ You need two boards from the table below, and the ESP32 package for Arduino.
   board = esp32-c3-devkitm-1
   framework = arduino
   monitor_speed = 115200
-  lib_deps = https://github.com/david48483/NowTree.git#0.1.0
+  lib_deps = david48483/NowTree@^0.1.0
   ```
 
 **2. Upload the root** to one board. Change the password first.
