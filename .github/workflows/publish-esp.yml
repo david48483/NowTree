@@ -1,0 +1,43 @@
+name: Publish to the ESP Component Registry
+
+# Start it by hand, after the release. In "Use workflow from", choose the tag.
+# It needs no secret. In the registry, the component david48483/nowtree must name this
+# repository and publish-esp.yml as a trusted uploader. A published version can never
+# be replaced.
+on:
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: Only check the package, and publish nothing
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-esp
+
+jobs:
+  esp:
+    name: ESP Component Registry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag
+        if: ${{ !inputs.check_only }}
+        run: |
+          version=$(sed -n 's/^version: "\(.*\)"$/\1/p' idf_component.yml)
+          if [[ "$GITHUB_REF" != "refs/tags/$version" ]]; then
+            echo "::error::This is $GITHUB_REF. Start the job from the tag $version."
+            exit 1
+          fi
+      - uses: espressif/upload-components-ci-action@v2
+        with:
+          namespace: david48483
+          components: "nowtree: ."
+          dry_run: ${{ inputs.check_only && 'true' || '' }}

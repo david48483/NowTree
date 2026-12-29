@@ -1,0 +1,44 @@
+version: "0.1.1"
+description: A self-organizing tree network for short messages between ESP32 boards, over ESP-NOW.
+url: https://github.com/david48483/NowTree
+repository: https://github.com/david48483/NowTree.git
+issues: https://github.com/david48483/NowTree/issues
+license: MIT
+maintainers:
+  - david48483 <david48483@gmail.com>
+tags:
+  - esp-now
+  - mesh
+  - wireless
+  - network
+targets:
+  - esp32
+  - esp32s2
+  - esp32s3
+  - esp32c3
+  - esp32c6
+dependencies:
+  idf: ">=5.3,<7.0"
+examples:
+  - path: esp-idf/basic_node
+  - path: esp-idf/basic_root
+files:
+  # The registry also uses these rules inside of each example, so name only what a user
+  # does not need. The sketches in examples are for Arduino. Do not use use_gitignore here:
+  # it adds the folder .git, and in GitHub Actions a key can be in there.
+  exclude:
+    - ".*"
+    - ".git/**/*"
+    - ".pio/**/*"
+    - "build/**/*"
+    - "**/secrets.h"
+    - "PLAN.md"
+    - ".github/**/*"
+    - "examples/**/*"
+    - "sim/**/*"
+    - "test/**/*"
+    - "tools/**/*"
+    - "Doxyfile"
+    - "library.json"
+    - "library.properties"
+    - "platformio.ini"

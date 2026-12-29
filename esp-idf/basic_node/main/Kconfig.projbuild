@@ -1,0 +1,16 @@
+menu "NowTree example"
+
+    config MESH_NAME
+        string "Network name"
+        default "home"
+        help
+            All boards of a network have the same name.
+
+    config MESH_PASSWORD
+        string "Network password"
+        default ""
+        help
+            All boards of a network have the same password. It needs 8 characters
+            or more. The example does not start without one.
+
+endmenu

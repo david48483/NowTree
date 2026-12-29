@@ -1,0 +1,2 @@
+# QEMU has no Wi-Fi.
+CONFIG_NOWTREE_TEST_WIFI=n

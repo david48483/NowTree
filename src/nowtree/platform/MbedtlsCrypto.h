@@ -3,11 +3,17 @@
  * @brief The default encryption of the library, made with mbedTLS.
  *
  * It uses only mbedTLS and no board headers, so the same code runs on the
- * boards and in the tests on a computer. It works with mbedTLS 2.28 and 3.x.
+ * boards and in the tests on a computer. It works with mbedTLS 2.28, 3.x and 4.x.
+ * Version 4 comes with ESP-IDF 6, and has only the functions of the PSA standard.
  */
 #pragma once
 
+#include <mbedtls/version.h>
+#if MBEDTLS_VERSION_MAJOR >= 4
+#include <psa/crypto.h>
+#else
 #include <mbedtls/ccm.h>
+#endif
 
 #include <cstddef>
 #include <cstdint>
@@ -45,9 +51,13 @@ class MbedtlsCrypto : public ICrypto {
                 bool& authentic) override;
 
  private:
+#if MBEDTLS_VERSION_MAJOR >= 4
+  psa_key_id_t keyId_;  ///< Number of the prepared key.
+#else
   mbedtls_ccm_context context_;  ///< Holds the prepared key.
-  bool hasKey_;                  ///< True after setKey() succeeded.
-  void (*pause_)();              ///< Called during deriveKey(), or null.
+#endif
+  bool hasKey_;      ///< True after setKey() succeeded.
+  void (*pause_)();  ///< Called during deriveKey(), or null.
 };
 
 }  // namespace platform

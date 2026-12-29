@@ -4,8 +4,6 @@
  */
 #include "Esp32Radio.h"
 
-#include <WiFi.h>
-
 #include <cstring>
 
 #include "../internal/Os.h"
@@ -108,8 +106,7 @@ void readSignal(const uint8_t* from, const uint8_t* data, RadioFrame& frame) {
 
 Esp32Radio::Esp32Radio()
     : wifiRuns_(false),
-      oldAutoReconnect_(false),
-      oldSleep_(WIFI_PS_NONE),
+      wifi_(),
       listener_(nullptr),
       networkId_(0),
       maxFrameBytes_(0),
@@ -135,15 +132,7 @@ Error Esp32Radio::startWifi() {
     running = this;
   }
   wifiRuns_ = true;
-  oldAutoReconnect_ = WiFi.getAutoReconnect();
-  oldSleep_ = WiFi.getSleep();
-  // Arduino must never connect by itself. It would look for the router on other
-  // channels, and the network would lose this board.
-  WiFi.setAutoReconnect(false);
-  // With power saving, the radio sleeps and misses frames.
-  WiFi.setSleep(WIFI_PS_NONE);
-  if (!WiFi.mode(WIFI_STA) || esp_wifi_set_storage(WIFI_STORAGE_RAM) != ESP_OK ||
-      esp_wifi_set_ps(WIFI_PS_NONE) != ESP_OK) {
+  if (!wifi_.start()) {
     return Error::RadioFailed;
   }
   // The program may have used the Wi-Fi before.
@@ -165,9 +154,7 @@ void Esp32Radio::stopWifi() {
     static_cast<void>(esp_timer_delete(sendTimer_));
     sendTimer_ = nullptr;
   }
-  WiFi.mode(WIFI_OFF);
-  WiFi.setSleep(oldSleep_);
-  WiFi.setAutoReconnect(oldAutoReconnect_);
+  wifi_.stop();
   const internal::Lock lock(gate());
   running = nullptr;
 }

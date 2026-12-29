@@ -7,8 +7,8 @@
 #ifndef NOWTREE_H
 #define NOWTREE_H
 
-/** @brief Library version as text, for example "0.1.0". */
-#define NOWTREE_VERSION "0.1.0"
+/** @brief Library version as text, for example "0.1.1". */
+#define NOWTREE_VERSION "0.1.1"
 
 #include "nowtree/Config.h"
 #include "nowtree/Error.h"

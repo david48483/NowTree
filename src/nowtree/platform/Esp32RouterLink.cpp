@@ -2,9 +2,8 @@
  * @file Esp32RouterLink.cpp
  * @brief Looks for the router, connects, and notices when it is gone.
  *
- * The scan uses the functions of Arduino, because Arduino takes the results of
- * every scan for itself. The connection uses ESP-IDF, because it must stay on
- * one channel and with one router.
+ * The connection uses ESP-IDF directly, also in a program with Arduino, because
+ * it must stay on one channel and with one router.
  */
 #include "Esp32RouterLink.h"
 
@@ -22,7 +21,7 @@ namespace {
 using internal::kNever;
 
 /// Longest time of a look on one channel. Routers answer within some
-/// milliseconds, but Arduino always stays at least 100.
+/// milliseconds, but a scan always stays at least 100.
 constexpr uint32_t kLookMs = 120;
 
 /// Longest time until the router gives this board an address.
@@ -42,9 +41,6 @@ constexpr uint32_t kDisconnected = 1U << 3U;
 
 /// The link that listens, or null. Protected by gate().
 Esp32RouterLink* listening = nullptr;
-
-/// True after wifiEvent() was registered. Protected by gate().
-bool isRegistered = false;
 
 /**
  * @brief Protects the listening link against events that come during end().
@@ -92,17 +88,13 @@ void Esp32RouterLink::begin(const WifiConfig& wifi, IClock& clock, internal::IPl
   copyText(wifi.password, password_);
   clock_ = &clock;
   host_ = &host;
-  const internal::Lock lock(gate());
-  listening = this;
-  if (!isRegistered) {
-    // It stays registered forever. Arduino 2 has no safe way to remove a
-    // function while events arrive.
-    isRegistered = true;
-    WiFi.onEvent(&Esp32RouterLink::wifiEvent, ARDUINO_EVENT_WIFI_SCAN_DONE);
-    WiFi.onEvent(&Esp32RouterLink::wifiEvent, ARDUINO_EVENT_WIFI_STA_CONNECTED);
-    WiFi.onEvent(&Esp32RouterLink::wifiEvent, ARDUINO_EVENT_WIFI_STA_GOT_IP);
-    WiFi.onEvent(&Esp32RouterLink::wifiEvent, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  {
+    const internal::Lock lock(gate());
+    listening = this;
   }
+  // Outside of the lock. ESP-IDF has a lock of its own, and holds it while it
+  // calls wifiEvent().
+  Esp32Wifi::listen(&Esp32RouterLink::wifiEvent);
 }
 
 void Esp32RouterLink::end() {
@@ -114,7 +106,7 @@ void Esp32RouterLink::end() {
     listening = nullptr;
   }
   host_ = nullptr;
-  WiFi.scanDelete();
+  Esp32Wifi::clearScan();
   // The compiler may remove a normal memset() here.
   volatile char* secret = password_;
   for (size_t i = 0; i < sizeof(password_); ++i) {
@@ -122,28 +114,26 @@ void Esp32RouterLink::end() {
   }
 }
 
-void Esp32RouterLink::wifiEvent(arduino_event_t* event) {
+void Esp32RouterLink::wifiEvent(Esp32Wifi::Event event, uint8_t reason) {
   const internal::Lock lock(gate());
   if (listening == nullptr) {
     return;
   }
   uint32_t bit = 0;
-  switch (event->event_id) {
-    case ARDUINO_EVENT_WIFI_SCAN_DONE:
+  switch (event) {
+    case Esp32Wifi::Event::ScanDone:
       bit = kScanDone;
       break;
-    case ARDUINO_EVENT_WIFI_STA_CONNECTED:
+    case Esp32Wifi::Event::Joined:
       bit = kJoined;
       break;
-    case ARDUINO_EVENT_WIFI_STA_GOT_IP:
+    case Esp32Wifi::Event::HasAddress:
       bit = kHasAddress;
       break;
-    case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
-      listening->reason_ = event->event_info.wifi_sta_disconnected.reason;
+    case Esp32Wifi::Event::Disconnected:
+      listening->reason_ = reason;
       bit = kDisconnected;
       break;
-    default:
-      return;
   }
   listening->events_.fetch_or(bit);
   listening->host_->wake();
@@ -157,8 +147,7 @@ void Esp32RouterLink::lookOn(uint8_t channel) {
   looking_ = true;
   hasRouterId_ = false;
   events_.fetch_and(~kScanDone);
-  // true: do not wait, and also find a router that hides its name.
-  if (WiFi.scanNetworks(true, true, false, kLookMs, channel, ssid_) == WIFI_SCAN_FAILED) {
+  if (!Esp32Wifi::startScan(ssid_, channel, kLookMs)) {
     // Most of the time, the Wi-Fi still tries to connect.
     static_cast<void>(esp_wifi_disconnect());
     lookFailed_ = true;
@@ -166,31 +155,14 @@ void Esp32RouterLink::lookOn(uint8_t channel) {
   }
 }
 
-bool Esp32RouterLink::findRouter() {
-  const int16_t count = WiFi.scanComplete();
-  int32_t best = INT32_MIN;
-  for (int16_t i = 0; i < count; ++i) {
-    const uint8_t index = static_cast<uint8_t>(i);
-    const uint8_t* id = WiFi.BSSID(index);
-    // A strong router can be heard on the next channel too.
-    if (id != nullptr && WiFi.channel(index) == lookChannel_ && WiFi.RSSI(index) > best &&
-        WiFi.SSID(index) == ssid_) {
-      best = WiFi.RSSI(index);
-      std::memcpy(routerId_, id, sizeof(routerId_));
-      hasRouterId_ = true;
-    }
-  }
-  return hasRouterId_;
-}
-
 void Esp32RouterLink::finishLook(internal::MeshCore& core) {
-  const bool found = !lookFailed_ && findRouter();
+  hasRouterId_ = !lookFailed_ && Esp32Wifi::findRouter(ssid_, lookChannel_, routerId_);
   looking_ = false;
   lookFailed_ = false;
   dueMs_ = kNever;
-  WiFi.scanDelete();
+  Esp32Wifi::clearScan();
   static_cast<void>(radio_.setChannel(channelBefore_));
-  core.routerLookDone(found);
+  core.routerLookDone(hasRouterId_);
 }
 
 // ---- Connection ----

@@ -24,14 +24,17 @@ check_format() {
   list_files '*.h' '*.cpp' '*.ino' | xargs -r "$tool" --dry-run -Werror
 }
 
-# The version is written in three files. They must agree.
+# The version is written in four files. They must agree.
 check_version() {
-  local header json properties
+  local header json properties component
   header=$(sed -n 's/^#define NOWTREE_VERSION "\(.*\)"$/\1/p' src/NowTree.h)
   json=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' library.json)
   properties=$(sed -n 's/^version=//p' library.properties)
-  if [[ -z "$header" || "$header" != "$json" || "$header" != "$properties" ]]; then
-    echo "Versions differ. NowTree.h: $header, library.json: $json, library.properties: $properties" >&2
+  component=$(sed -n 's/^version: "\(.*\)"$/\1/p' idf_component.yml)
+  if [[ -z "$header" || "$header" != "$json" || "$header" != "$properties" ||
+    "$header" != "$component" ]]; then
+    echo "Versions differ. NowTree.h: $header, library.json: $json," \
+      "library.properties: $properties, idf_component.yml: $component" >&2
     return 1
   fi
 }
